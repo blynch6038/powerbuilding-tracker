@@ -1,3 +1,11 @@
+## 2026-12-05 — Format core web UI source
+
+Formatted `main.tsx`, `HistoryEditor.tsx`, and `PerformanceHUD.tsx` to make behavior and state changes easier to review. This is whitespace and layout only; no UI styling or workout behavior was intentionally changed. Final regression testing remains deferred.
+
+## 2026-12-05 — Fail-closed recommendation account scoping
+
+Weight recommendations now require an explicit active user ID and return a caution result if the account is missing or any supplied history row belongs to another user. Workout HUD, catch-up, and primary-screen callers pass the account ID; the regression fixture covers a missing account. No workout records or visual design changed. Final test validation remains deferred.
+
 ## 2026-12-05 — Conflict-safe offline exercise substitutions
 
 Exercise substitutions now use a server-owned version and compare-and-swap sync. Concurrent device/cloud edits retain both choices for explicit resolution; offline edits remain queued until sync. The web client reduces duplicate full-history reads. Historical workout and set-log data are unchanged.
