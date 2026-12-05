@@ -1,8 +1,9 @@
 import {build} from 'esbuild';
 import assert from 'node:assert/strict';
 const output=await build({entryPoints:['src/recommendations.ts'],bundle:true,platform:'node',format:'esm',write:false,logLevel:'silent'});
-const {recommendWeight}=await import('data:text/javascript;base64,'+Buffer.from(output.outputFiles[0].text).toString('base64'));
+const {recommendWeight:recommendWeightForAccount}=await import('data:text/javascript;base64,'+Buffer.from(output.outputFiles[0].text).toString('base64'));
 const uid='test-user';
+const recommendWeight=(...args)=>recommendWeightForAccount(...args,uid);
 function sets(day,id,count,weight,reps,rpe,done=true){return Array.from({length:count},(_,i)=>({id:uid+':1:'+day+':'+id+':'+(i+1),user_id:uid,week:1,day,exercise_id:id,set_number:i+1,weight,reps,rpe,done,updated_at:'2026-10-24T00:00:00Z',deleted_at:null,dirty:0}));}
 const logs=[
  ...sets('Monday','barbell-bench-press',5,155,5,5),
@@ -13,6 +14,7 @@ const logs=[
  ...sets('Friday','pallof-press',3,0,0,null,false)
 ];
 const ex=(id,name,sets,reps,target=null)=>({id,name,sets,reps,target});
+assert.equal(recommendWeightForAccount(2,'Monday',ex('barbell-bench-press','Barbell Bench Press',5,'5',160),logs).status,'caution');
 assert.equal(recommendWeight(2,'Monday',ex('barbell-bench-press','Barbell Bench Press',5,'5',160),logs).weight,160);
 assert.equal(recommendWeight(2,'Friday',ex('barbell-bench-press-volume','Barbell Bench Press (Volume)',4,'8',140),logs).weight,140);
 assert.equal(recommendWeight(2,'Monday',ex('close-grip-bench-press','Close-Grip Bench Press',3,'6'),logs).weight,95);
