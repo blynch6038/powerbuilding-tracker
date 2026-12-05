@@ -34,7 +34,7 @@ export function WorkoutHUD({userId,week,day,exercises,logs,save,onSwap,onOvervie
  const pair=base?.id.endsWith('-warmup')?prescribedWarmups[n-1]:null;
  const exercise=base&&pair?{...base,target:pair[0],reps:String(pair[1])}:base;
  const row=exercise?rows(exercise).find(l=>l.set_number===n):undefined;
- const recommended=exercise?recommendWeight(week,day,exercise,logs).weight:null;
+ const recommended=exercise?recommendWeight(week,day,exercise,logs,userId).weight:null;
  const [weight,setWeight]=useState(''),[reps,setReps]=useState(''),[rpe,setRPE]=useState('');
  useEffect(()=>{setWeight(String(row?.weight??exercise?.target??recommended??''));setReps(String(row?.reps??(/^\d+$/.test(exercise?.reps||'')?exercise.reps:'')));setRPE(String(row?.rpe??''));setFailure('')},[exercise?.id,n,row?.updated_at]);
  if(!exercise)return null;
