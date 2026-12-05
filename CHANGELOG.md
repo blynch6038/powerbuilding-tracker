@@ -2,7 +2,7 @@
 
 Exercise substitutions now use a server-owned version and compare-and-swap sync. Concurrent device/cloud edits retain both choices for explicit resolution; offline edits remain queued until sync. The web client reduces duplicate full-history reads. Historical workout and set-log data are unchanged.
 
-Production migration `20261205223721_add_versioned_exercise_substitution_sync` adds the version column and authenticated-only sync RPC. Migration replay and web build passed; GitHub Pages deployment completed. Merged as PR #16. Manual device acceptance is deferred to the final testing pass.
+Production migration `20261205223721_add_versioned_exercise_substitution_sync` adds the version column and authenticated-only sync RPC. Migration replay and web build passed; GitHub Pages deployment completed. Merged as PR #16. iOS TestFlight version 25 was reported complete; cloud processing was not independently verified. Manual device acceptance is deferred to the final testing pass.
 
 # Power Builder web change log
 
