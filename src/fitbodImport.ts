@@ -98,7 +98,7 @@ export const fitbodTemplates: Pick<CustomTemplate,'id'|'name'|'exercises'>[] = [
         "group_kind": "individual",
         "sets": 3,
         "reps": null,
-        "weight_lb": 75,
+        "weight_lb": 50,
         "distance_ft": 150,
         "duration_seconds": null
       },
