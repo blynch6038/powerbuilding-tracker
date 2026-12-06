@@ -28,7 +28,7 @@ begin
  coalesce((select jsonb_agg(to_jsonb(e)-'user_id'-'template_id'-'updated_at'-'version' order by e.position) from public.custom_workout_exercises e where e.user_id=u and e.template_id=t.id),'[]'::jsonb)),t.archived_at is not null
  from public.custom_workout_templates t where t.user_id=u and t.id=p_id;
  return 'ok';
-end $;
+end $$;
 
 create function custom_workout_private.start_session(p_id uuid,p_template_id uuid,p_expected_template bigint,p_started timestamptz)
 returns text language plpgsql security definer set search_path='' as $$
@@ -49,7 +49,7 @@ begin
   return 'conflict';
  end if;
  return 'ok';
-end $;
+end $$;
 
 create function custom_workout_private.save_set(p_session uuid,p_exercise uuid,p_set integer,p_expected bigint,p_weight numeric,p_reps integer,p_distance numeric,p_duration integer,p_rpe numeric,p_done boolean,p_skipped boolean,p_deleted boolean)
 returns text language plpgsql security definer set search_path='' as $$
