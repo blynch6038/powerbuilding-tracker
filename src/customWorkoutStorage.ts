@@ -65,17 +65,34 @@ export async function customBackup(userId:string){const [snapshots,pending]=awai
 export async function clearCustomAccountCache(userId:string){await customDB.transaction('rw',customDB.snapshots,customDB.writes,async()=>{await customDB.snapshots.where('userId').equals(userId).delete();await customDB.writes.where('userId').equals(userId).delete();});}
 export type CustomCacheTypes={templates:CustomTemplate[];sessions:CustomSession[];sets:CustomSet[]};
 
-export async function resolveSetConflict(userId:string,id:string,reviewedVersion:number|null,keepDevice:boolean){
+export async function conflictChain(userId:string,id:string){
+ const rows=await customDB.writes.where('userId').equals(userId).sortBy('sequence');
+ const first=rows.find(x=>x.id===id&&x.state==='conflict'&&x.rpc==='custom_save_set');
+ if(!first)throw new Error('Conflict changed; refresh');
+ const a=first.args;
+ return rows.filter(x=>x.sequence>=first.sequence&&x.rpc==='custom_save_set'&&x.args.p_session===a.p_session&&x.args.p_exercise===a.p_exercise&&x.args.p_set===a.p_set);
+}
+export async function resolveSetConflict(userId:string,id:string,reviewedVersion:number|null,keepDevice:boolean,reviewedIds:string[],cloud:CustomSet|null){
  if(!navigator.locks)throw new Error('Conflict review requires browser lock support');
  await navigator.locks.request('custom-workout-sync:'+userId,async()=>{
-  await customDB.transaction('rw',customDB.writes,async()=>{
+  await customDB.transaction('rw',customDB.writes,customDB.snapshots,async()=>{
    const op=await customDB.writes.get(id);
    if(!op||op.userId!==userId||op.state!=='conflict'||op.rpc!=='custom_save_set')throw new Error('Conflict changed; refresh');
    const a=op.args;
    const related=(await customDB.writes.where('userId').equals(userId).toArray()).filter(x=>x.sequence>op.sequence&&x.rpc==='custom_save_set'&&x.args.p_session===a.p_session&&x.args.p_exercise===a.p_exercise&&x.args.p_set===a.p_set);
-   if(related.length)throw new Error('Multiple pending edits for this set require review together; export a backup before reconciliation.');
-   if(keepDevice)await customDB.writes.update(id,{state:'pending',args:{...a,p_expected:reviewedVersion}});
-   else await customDB.writes.delete(id);
+   const chain=[op,...related.sort((x,y)=>x.sequence-y.sequence)];
+   if(JSON.stringify(chain.map(x=>x.id))!==JSON.stringify(reviewedIds))throw new Error('Pending edits changed; review again');
+   if(cloud&&(cloud.exercise_id!==a.p_exercise||cloud.set_number!==a.p_set||cloud.version!==reviewedVersion))throw new Error('Cloud review mismatch');
+   await cacheSnapshot(userId,'conflict-review:'+id,{chain,cloud,choice:keepDevice?'device':'cloud',resolvedAt:new Date().toISOString()});
+   if(keepDevice){
+    const latest=chain[chain.length-1];
+    await customDB.writes.update(id,{state:'pending',args:{...latest.args,p_expected:reviewedVersion}});
+    await customDB.writes.bulkDelete(chain.slice(1).map(x=>x.id));
+   }else{
+    const kind='sets:'+String(a.p_session),old=await cachedSnapshot<CustomSet[]>(userId,kind)??[];
+    await cacheSnapshot(userId,kind,[...old.filter(x=>x.exercise_id!==a.p_exercise||x.set_number!==a.p_set),...(cloud?[cloud]:[])]);
+    await customDB.writes.bulkDelete(chain.map(x=>x.id));
+   }
   });
  });
 }
