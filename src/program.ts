@@ -22,7 +22,7 @@ function baseItems(i:number,j:number):Exercise[]{
     else if(j===3&&name==='Back Extension')sets=2;
     else sets=Math.max(1,sets-1);
   }
-  const original = exercise(name,sets,reps);
+  const original = exercise(name,sets,reps,name==='Farmer Carry'?50:null);
   // Keep the program slot stable; resolveExercise gives new movements separate log IDs.
   // Day 3 exercise 6 is biceps. The legacy slot ID links earlier workout history.
   if(j===2&&name==='RKC Plank')return {...original,name:'Cable Bicep Curl',sets:3,reps:'10–12',originalName:name,originalReps:reps};
