@@ -17,7 +17,14 @@ export async function sessionSetView(user:string,session:string,base:CustomSet[]
  const row:CustomSet={exercise_id:String(a.p_exercise),set_number:Number(a.p_set),version:Number(a.p_expected??0)+1,weight_lb:a.p_weight as number|null,reps:a.p_reps as number|null,distance_ft:a.p_distance as number|null,duration_seconds:a.p_duration as number|null,rpe:a.p_rpe as number|null,done:!!a.p_done,skipped:!!a.p_skipped,deleted_at:a.p_deleted?op.createdAt:null};rows.set(row.exercise_id+':'+row.set_number,row);}
  return [...rows.values()];
 }
+export function validateCustomSet(s:CustomSet){
+ const valid=(n:number|null,min:number,max:number,integer=false)=>n===null||(Number.isFinite(n)&&n>=min&&n<=max&&(!integer||Number.isInteger(n)));
+ if(!valid(s.weight_lb,0,3000)||!valid(s.reps,0,1000,true)||!valid(s.distance_ft,0,10000000)||!valid(s.duration_seconds,0,2147483647,true)||!valid(s.rpe,1,10))throw new Error('Review weight, measurement and RPE before saving.');
+ const measurements=[s.reps,s.distance_ft,s.duration_seconds].filter(n=>n!==null);
+ if(measurements.length>1||s.done&&s.skipped||s.done&&!s.deleted_at&&(measurements.length!==1||measurements[0]!<=0))throw new Error('A completed set requires one positive measurement and cannot be skipped.');
+}
 export async function queueSet(user:string,session:string,s:CustomSet){
+ validateCustomSet(s);
  await enqueueCustomWrite(user,'custom_save_set',{p_session:session,p_exercise:s.exercise_id,p_set:s.set_number,p_expected:s.version||null,p_weight:s.weight_lb,p_reps:s.reps,p_distance:s.distance_ft,p_duration:s.duration_seconds,p_rpe:s.rpe,p_done:s.done,p_skipped:s.skipped,p_deleted:!!s.deleted_at});
  // A failed upload must not erase the locally saved operation.
  try{await flushCustomWrites(user);}catch{/* queue retained */}
