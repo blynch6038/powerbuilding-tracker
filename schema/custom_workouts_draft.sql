@@ -30,6 +30,20 @@ create table public.custom_workout_exercises (
  check((group_kind='individual')=(group_id is null)),
  check(num_nonnulls(reps,distance_ft,duration_seconds)=1)
 );
+-- Immutable server-authored template versions for delayed offline starts.
+create table public.custom_workout_template_versions (
+ user_id uuid not null,
+ template_id uuid not null,
+ version bigint not null check(version>0),
+ snapshot jsonb not null check(jsonb_typeof(snapshot)='object'),
+ archived boolean not null,
+ recorded_at timestamptz not null default now(),
+ primary key(user_id,template_id,version),
+ foreign key(user_id,template_id) references public.custom_workout_templates(user_id,id) on delete cascade
+);
+alter table public.custom_workout_template_versions enable row level security;
+revoke all on public.custom_workout_template_versions from public,anon,authenticated;
+-- No direct client access: only the membership-checked session RPC reads this history.
 create table public.custom_workout_sessions (
  user_id uuid not null references public.members(user_id) on delete cascade,
  id uuid not null default gen_random_uuid(),
