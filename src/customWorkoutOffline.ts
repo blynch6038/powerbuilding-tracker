@@ -33,3 +33,27 @@ export async function previousWeight(user:string,exerciseName:string,history:Cus
  }
  return null;
 }
+
+export async function queuedSessionView(user:string,base:CustomSession[]){
+ const {pending,templates}=await localView(user);
+ const map=new Map(base.map(s=>[s.id,s]));
+ for(const op of pending){const a=op.args;
+  if(op.rpc==='custom_start_session'&&!map.has(String(a.p_id))){
+   const snap=a.local_snapshot as CustomSession['template_snapshot']|undefined;
+   const t=templates.find(x=>x.id===a.p_template_id&&x.version===a.p_expected_template);
+   if(snap||t)map.set(String(a.p_id),{id:String(a.p_id),template_id:String(a.p_template_id),version:1,started_at:String(a.p_started),completed_at:null,deleted_at:null,template_snapshot:snap??{name:t!.name,version:t!.version,exercises:t!.exercises}});
+  }
+  if(op.rpc==='custom_finish_session'){const s=map.get(String(a.p_id));if(s)map.set(s.id,{...s,version:Number(a.p_expected)+1,completed_at:a.p_delete?s.completed_at:String(a.p_completed),deleted_at:a.p_delete?op.createdAt:null});}
+ }
+ return [...map.values()];
+}
+export async function queueStart(user:string,t:CustomTemplate,id:string){
+ const started=new Date().toISOString();
+ await enqueueCustomWrite(user,'custom_start_session',{p_id:id,p_template_id:t.id,p_expected_template:t.version,p_started:started,local_snapshot:{name:t.name,version:t.version,exercises:t.exercises}});
+ await cacheSnapshot(user,'sets:'+id,[]);
+ try{await flushCustomWrites(user)}catch{/* retained */}
+}
+export async function queueFinish(user:string,s:CustomSession){
+ await enqueueCustomWrite(user,'custom_finish_session',{p_id:s.id,p_expected:s.version,p_completed:new Date().toISOString(),p_delete:false});
+ try{await flushCustomWrites(user)}catch{/* retained */}
+}
