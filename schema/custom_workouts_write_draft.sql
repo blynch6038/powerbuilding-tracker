@@ -22,20 +22,26 @@ begin
  select u,p_id,(x->>'id')::uuid,n::integer,x->>'exercise_name',(x->>'group_id')::uuid,x->>'group_kind',(x->>'sets')::integer,(x->>'reps')::integer,(x->>'weight_lb')::numeric,(x->>'distance_ft')::numeric,(x->>'duration_seconds')::integer
  from jsonb_array_elements(p_exercises) with ordinality a(x,n);
  if exists(select 1 from public.custom_workout_exercises where user_id=u and template_id=p_id and group_id is not null group by group_id having count(distinct group_kind)>1 or count(distinct sets)>1 or max(position)-min(position)+1<>count(*) or (min(group_kind)='superset' and count(*)<>2) or (min(group_kind)='circuit' and count(*)<3)) then raise exception 'Invalid exercise group'; end if;
+ -- Record the exact server-approved prescription in the same transaction.
+ insert into public.custom_workout_template_versions(user_id,template_id,version,snapshot,archived)
+ select u,t.id,t.version,jsonb_build_object('name',t.name,'version',t.version,'exercises',
+ coalesce((select jsonb_agg(to_jsonb(e)-'user_id'-'template_id'-'updated_at'-'version' order by e.position) from public.custom_workout_exercises e where e.user_id=u and e.template_id=t.id),'[]'::jsonb)),t.archived_at is not null
+ from public.custom_workout_templates t where t.user_id=u and t.id=p_id;
  return 'ok';
-end $$;
+end $;
 
 create function custom_workout_private.start_session(p_id uuid,p_template_id uuid,p_expected_template bigint,p_started timestamptz)
 returns text language plpgsql security definer set search_path='' as $$
-declare u uuid:=auth.uid(); t public.custom_workout_templates%rowtype; snap jsonb;
+declare u uuid:=auth.uid(); snap jsonb;
 begin
  if u is null or not exists(select 1 from public.members where user_id=u) then raise exception 'Unauthorized'; end if;
  if p_id is null or p_started is null or p_started>now()+interval '5 minutes' then raise exception 'Invalid start'; end if;
  -- A lost response must not block a retry of the identical session creation.
  if exists(select 1 from public.custom_workout_sessions where user_id=u and id=p_id and template_id=p_template_id and started_at=p_started and (template_snapshot->>'version')::bigint=p_expected_template and deleted_at is null) then return 'ok'; end if;
- select * into t from public.custom_workout_templates where user_id=u and id=p_template_id and archived_at is null for share;
- if not found or t.version is distinct from p_expected_template then return 'conflict'; end if;
- select jsonb_build_object('name',t.name,'version',t.version,'exercises',coalesce(jsonb_agg(to_jsonb(e)-'user_id'-'template_id'-'updated_at'-'version' order by e.position),'[]'::jsonb)) into snap from public.custom_workout_exercises e where e.user_id=u and e.template_id=t.id;
+ -- Use the immutable owned version, even if the current template was edited or archived.
+ select snapshot into snap from public.custom_workout_template_versions
+ where user_id=u and template_id=p_template_id and version=p_expected_template and not archived;
+ if not found then return 'conflict'; end if;
  if jsonb_array_length(snap->'exercises')=0 then raise exception 'Empty template'; end if;
  insert into public.custom_workout_sessions(user_id,id,template_id,template_snapshot,started_at) values(u,p_id,p_template_id,snap,p_started) on conflict do nothing;
  if not found then
@@ -99,4 +105,4 @@ end $$;
 -- Duplication: client generates new template/exercise/group UUIDs and calls custom_save_template with null expected version.
 -- Identical session/set/finish retries acknowledge an already-applied write; different payloads conflict.
 -- Template retry and multi-operation reconciliation still require explicit review.
--- Offline starts against a changed/archived template require explicit reconciliation; no automatic snapshot replacement.
+-- Offline starts recover the original nonarchived server-approved version. Unknown or archived-at-source versions conflict.
