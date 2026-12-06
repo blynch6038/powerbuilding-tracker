@@ -35,7 +35,29 @@ export async function flushCustomWrites(userId:string){
    if(error)throw error;
    if(data==='conflict'){await customDB.writes.update(entry.id,{state:'conflict'});return;}
    if(data!=='ok')throw new Error('Unexpected custom sync response; pending write retained');
-   await customDB.writes.delete(entry.id);
+   // Persist acknowledged writes before removing them from the outbox so
+   // a subsequent offline read cannot revert to a pre-upload snapshot.
+   await customDB.transaction('rw',customDB.snapshots,customDB.writes,async()=>{
+    const a=entry.args;
+    if(entry.rpc==='custom_start_session'){
+     const k=key(userId,'sessions'), old=await customDB.snapshots.get(k);
+     const rows=(old?.value??[]) as CustomSession[];
+     if(!rows.some(x=>x.id===a.p_id)){
+      const row:CustomSession={id:String(a.p_id),template_id:String(a.p_template_id),version:1,started_at:String(a.p_started),completed_at:null,deleted_at:null,template_snapshot:a.local_snapshot as CustomSession['template_snapshot']};
+      await cacheSnapshot(userId,'sessions',[...rows,row]);
+     }
+    }else if(entry.rpc==='custom_save_set'){
+     const kind='sets:'+String(a.p_session),old=await customDB.snapshots.get(key(userId,kind));
+     const rows=(old?.value??[]) as CustomSet[];
+     const row:CustomSet={exercise_id:String(a.p_exercise),set_number:Number(a.p_set),version:Number(a.p_expected??0)+1,weight_lb:a.p_weight as number|null,reps:a.p_reps as number|null,distance_ft:a.p_distance as number|null,duration_seconds:a.p_duration as number|null,rpe:a.p_rpe as number|null,done:!!a.p_done,skipped:!!a.p_skipped,deleted_at:a.p_deleted?entry.createdAt:null};
+     const previous=rows.find(x=>x.exercise_id===row.exercise_id&&x.set_number===row.set_number);
+     if(!previous||previous.version<=row.version)await cacheSnapshot(userId,kind,[...rows.filter(x=>x.exercise_id!==row.exercise_id||x.set_number!==row.set_number),row]);
+    }else if(entry.rpc==='custom_finish_session'){
+     const old=await customDB.snapshots.get(key(userId,'sessions')),rows=(old?.value??[]) as CustomSession[];
+     await cacheSnapshot(userId,'sessions',rows.map(x=>x.id===a.p_id&&x.version<=Number(a.p_expected)?{...x,version:Number(a.p_expected)+1,completed_at:a.p_delete?x.completed_at:String(a.p_completed),deleted_at:a.p_delete?entry.createdAt:null}:x));
+    }
+    await customDB.writes.delete(entry.id);
+   });
   }
  });
 }
