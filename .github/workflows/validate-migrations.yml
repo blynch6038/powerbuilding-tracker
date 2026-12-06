@@ -77,3 +77,11 @@ jobs:
           END
           $check$;
           SQL
+
+      - name: Validate custom workout migration candidate
+        if: ${{ hashFiles('schema/custom_workouts_draft.sql') != '' }}
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql --host localhost --username postgres --dbname powerbuilding_test --set ON_ERROR_STOP=1 --single-transaction --file schema/custom_workouts_draft.sql --file schema/custom_workouts_write_draft.sql
+          psql --host localhost --username postgres --dbname powerbuilding_test --set ON_ERROR_STOP=1 --file schema/test_custom_workouts.sql
