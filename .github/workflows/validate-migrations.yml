@@ -78,10 +78,9 @@ jobs:
           $check$;
           SQL
 
-      - name: Validate custom workout migration candidate
-        if: ${{ hashFiles('schema/custom_workouts_draft.sql') != '' }}
+      - name: Validate custom workout migration regression tests
+        if: ${{ hashFiles('supabase/migrations/20261206155929_add_custom_workouts.sql') != '' }}
         env:
           PGPASSWORD: postgres
         run: |
-          psql --host localhost --username postgres --dbname powerbuilding_test --set ON_ERROR_STOP=1 --single-transaction --file schema/custom_workouts_draft.sql --file schema/custom_workouts_write_draft.sql
           psql --host localhost --username postgres --dbname powerbuilding_test --set ON_ERROR_STOP=1 --file schema/test_custom_workouts.sql
