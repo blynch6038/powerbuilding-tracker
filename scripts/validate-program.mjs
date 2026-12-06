@@ -34,7 +34,7 @@ const week10=[
  [['barbell-bench-press',3,'3',135],['seated-cable-row',2,'10',null],['rope-triceps-pushdown',2,'10',null]],
  [['barbell-back-squat',2,'5',null],...normal[1].slice(1).map(([id,,reps])=>[id,0,reps,null])],
  [['recovery-mobility',1,'15 min',null]],
- [['conventional-deadlift',2,'4',null],...normal[3].slice(1).map(([id,,reps])=>[id,0,reps,null])],
+ [['conventional-deadlift',2,'4',null],...normal[3].slice(1).map(([id,,reps])=>[id,0,reps,id==='farmer-carry'?50:null])],
  [['barbell-bench-press-max-test',0,'Warm-up',null],['readiness-single',1,'1',205],['goal-attempt',1,'1',225]]
 ];
 assert.equal(program.length,10);
@@ -47,7 +47,7 @@ for(let i=0;i<10;i++){
   const workout=w.workouts[j];
   assert.equal(workout.day,i===9&&j===4?'Saturday':days[j],`Week ${i+1} day ${j+1} day ID`);
   const expected=i===9?week10[j]:normal[j].map(([id,originalSets,reps])=>{
-   let sets=originalSets,target=null;
+   let sets=originalSets,target=id==='farmer-carry'?50:null;
    if(j===0&&id==='barbell-bench-press'){sets=benchHeavy[i][0];reps=String(benchHeavy[i][1]);target=benchHeavy[i][2]}
    else if(j===4&&id==='barbell-bench-press-volume'){sets=benchVolume[i][0];reps=String(benchVolume[i][1]);target=benchVolume[i][2]}
    else if(i===8){sets=(j===1&&id==='barbell-back-squat')||(j===3&&['conventional-deadlift','back-extension'].includes(id))? (id==='back-extension'?2:(id==='barbell-back-squat'?3:2)):Math.max(1,sets-1)}
