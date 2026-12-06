@@ -6,7 +6,7 @@ grant usage on schema custom_workout_private to authenticated;
 
 create function custom_workout_private.save_template(p_id uuid,p_name text,p_exercises jsonb,p_expected bigint,p_archive boolean default false)
 returns text language plpgsql security definer set search_path='' as $$
-declare u uuid := auth.uid(); e jsonb;
+declare u uuid := auth.uid();
 begin
  if u is null or not exists(select 1 from public.members where user_id=u) then raise exception 'Unauthorized'; end if;
  if p_id is null or p_archive is null or jsonb_typeof(p_exercises) is distinct from 'array' then raise exception 'Invalid template'; end if;
@@ -30,23 +30,31 @@ returns text language plpgsql security definer set search_path='' as $$
 declare u uuid:=auth.uid(); t public.custom_workout_templates%rowtype; snap jsonb;
 begin
  if u is null or not exists(select 1 from public.members where user_id=u) then raise exception 'Unauthorized'; end if;
- if p_started is null or p_started>now()+interval '5 minutes' then raise exception 'Invalid start'; end if;
+ if p_id is null or p_started is null or p_started>now()+interval '5 minutes' then raise exception 'Invalid start'; end if;
+ -- A lost response must not block a retry of the identical session creation.
+ if exists(select 1 from public.custom_workout_sessions where user_id=u and id=p_id and template_id=p_template_id and started_at=p_started and (template_snapshot->>'version')::bigint=p_expected_template and deleted_at is null) then return 'ok'; end if;
  select * into t from public.custom_workout_templates where user_id=u and id=p_template_id and archived_at is null for share;
  if not found or t.version is distinct from p_expected_template then return 'conflict'; end if;
  select jsonb_build_object('name',t.name,'version',t.version,'exercises',coalesce(jsonb_agg(to_jsonb(e)-'user_id'-'template_id'-'updated_at'-'version' order by e.position),'[]'::jsonb)) into snap from public.custom_workout_exercises e where e.user_id=u and e.template_id=t.id;
  if jsonb_array_length(snap->'exercises')=0 then raise exception 'Empty template'; end if;
  insert into public.custom_workout_sessions(user_id,id,template_id,template_snapshot,started_at) values(u,p_id,p_template_id,snap,p_started) on conflict do nothing;
- if not found then return 'conflict'; end if;
+ if not found then
+  if exists(select 1 from public.custom_workout_sessions where user_id=u and id=p_id and template_id=p_template_id and started_at=p_started and (template_snapshot->>'version')::bigint=p_expected_template and deleted_at is null) then return 'ok'; end if;
+  return 'conflict';
+ end if;
  return 'ok';
-end $$;
+end $;
 
 create function custom_workout_private.save_set(p_session uuid,p_exercise uuid,p_set integer,p_expected bigint,p_weight numeric,p_reps integer,p_distance numeric,p_duration integer,p_rpe numeric,p_done boolean,p_skipped boolean,p_deleted boolean)
 returns text language plpgsql security definer set search_path='' as $$
-declare u uuid:=auth.uid(); s public.custom_workout_sessions%rowtype; e jsonb;
+declare u uuid:=auth.uid(); s public.custom_workout_sessions%rowtype; e jsonb; old_set public.custom_workout_set_logs%rowtype;
 begin
  if u is null or not exists(select 1 from public.members where user_id=u) then raise exception 'Unauthorized'; end if;
  select * into s from public.custom_workout_sessions where user_id=u and id=p_session and deleted_at is null for update;
- if not found or s.completed_at is not null then return 'conflict'; end if;
+ if not found then return 'conflict'; end if;
+ select * into old_set from public.custom_workout_set_logs where user_id=u and session_id=p_session and exercise_id=p_exercise and set_number=p_set;
+ if found and old_set.version=coalesce(p_expected,0)+1 and row(old_set.weight_lb,old_set.reps,old_set.distance_ft,old_set.duration_seconds,old_set.rpe,old_set.done,old_set.skipped,old_set.deleted_at is not null) is not distinct from row(p_weight,p_reps,p_distance,p_duration,p_rpe,p_done,p_skipped,p_deleted) then return 'ok'; end if;
+ if s.completed_at is not null then return 'conflict'; end if;
  select x into e from jsonb_array_elements(s.template_snapshot->'exercises') x where x->>'id'=p_exercise::text;
  if not found or p_set is null or p_set not between 1 and (e->>'sets')::integer then raise exception 'Invalid slot'; end if;
  if p_done is null or p_skipped is null or p_deleted is null or (p_done and p_skipped) then raise exception 'Invalid state'; end if;
@@ -67,6 +75,7 @@ declare u uuid:=auth.uid();
 begin
  if u is null or not exists(select 1 from public.members where user_id=u) then raise exception 'Unauthorized'; end if;
  if p_delete is null or (not p_delete and (p_completed is null or p_completed>now()+interval '5 minutes')) then raise exception 'Invalid state'; end if;
+ if exists(select 1 from public.custom_workout_sessions where user_id=u and id=p_id and version=p_expected+1 and ((p_delete and deleted_at is not null) or (not p_delete and deleted_at is null and completed_at=p_completed))) then return 'ok'; end if;
  update public.custom_workout_sessions set completed_at=case when p_delete then completed_at else p_completed end,deleted_at=case when p_delete then now() else null end where user_id=u and id=p_id and version=p_expected and deleted_at is null and (p_delete or completed_at is null);
  if not found then return 'conflict'; end if;
  return 'ok';
@@ -88,5 +97,6 @@ begin
  end loop;
 end $$;
 -- Duplication: client generates new template/exercise/group UUIDs and calls custom_save_template with null expected version.
--- Retry reconciliation: on conflict, read authoritative row; never silently overwrite.
+-- Identical session/set/finish retries acknowledge an already-applied write; different payloads conflict.
+-- Template retry and multi-operation reconciliation still require explicit review.
 -- Offline starts against a changed/archived template require explicit reconciliation; no automatic snapshot replacement.
