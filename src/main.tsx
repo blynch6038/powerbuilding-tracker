@@ -1,4 +1,4 @@
-import {customBackup} from './customWorkoutStorage';
+import {customBackup,flushCustomWrites} from './customWorkoutStorage';
 import CustomWorkoutLibrary from './CustomWorkoutLibrary';
 import WeeklyCompletion,{WeeklyAdherence} from './WeeklyCompletion';
 import HistoryEditor from './HistoryEditor';
@@ -48,6 +48,7 @@ useEffect(()=>{supabase.auth.getSession().then(({data})=>{setUser(data.session?.
 async function reload(){if(!user)return;try{const [savedLogs,savedChoices]=await Promise.all([db.logs.where('user_id').equals(user.id).toArray(),db.substitutions.where('user_id').equals(user.id).toArray()]);setLogs(savedLogs);setSubstitutions(savedChoices)}catch(e){setStatus('Local storage problem: '+(e instanceof Error?e.message:'Unknown error'))}}
 async function sync(){if(!user||!navigator.onLine)return;setStatus('Syncing');try{await synchronize(user.id,rows=>setCloudLogs(rows.map(row=>({...row,dirty:0} as WorkoutLog))));const pending=await db.logs.where('user_id').equals(user.id).filter(l=>l.dirty===1).count();setStatus(pending?pending+' set edits pending sync or conflict':'Synced')}catch(e){setStatus('Sync paused: '+(e instanceof Error?e.message:'Unknown error'))}finally{await reload()}}
 useEffect(()=>{reload();if(user)sync()},[user?.id]);
+useEffect(()=>{if(!user)return;const id=user.id;const customSync=()=>{void flushCustomWrites(id).catch(e=>console.warn('Custom workout sync paused',e instanceof Error?e.message:'Request failed'))};customSync();const timer=setInterval(customSync,45000);window.addEventListener('online',customSync);return()=>{clearInterval(timer);window.removeEventListener('online',customSync)}},[user?.id]);
 useEffect(()=>{const timer=setInterval(()=>sync(),45000),online=()=>sync();window.addEventListener('online',online);return()=>{clearInterval(timer);window.removeEventListener('online',online)}},[user?.id]);
 const displayedLogs=React.useMemo(()=>{
  const merged=new Map<string,WorkoutLog>();
