@@ -77,3 +77,10 @@ jobs:
           END
           $check$;
           SQL
+
+      - name: Validate custom workout migration regression tests
+        if: ${{ hashFiles('supabase/migrations/20261206155929_add_custom_workouts.sql') != '' }}
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql --host localhost --username postgres --dbname powerbuilding_test --set ON_ERROR_STOP=1 --file schema/test_custom_workouts.sql
