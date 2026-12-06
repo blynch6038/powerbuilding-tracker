@@ -30,7 +30,8 @@ export async function flushCustomWrites(userId:string){
    if(entry.state==='conflict')return;
    const {data:auth,error:authError}=await supabase.auth.getSession();
    if(authError||auth.session?.user.id!==userId)return;
-   const {data,error}=await supabase.rpc(entry.rpc,entry.args);
+   const {local_snapshot: _snapshot,...args}=entry.args;
+   const {data,error}=await supabase.rpc(entry.rpc,args);
    if(error)throw error;
    if(data==='conflict'){await customDB.writes.update(entry.id,{state:'conflict'});return;}
    if(data!=='ok')throw new Error('Unexpected custom sync response; pending write retained');
@@ -41,3 +42,18 @@ export async function flushCustomWrites(userId:string){
 export async function customBackup(userId:string){const [snapshots,pending]=await Promise.all([customDB.snapshots.where('userId').equals(userId).toArray(),customDB.writes.where('userId').equals(userId).toArray()]);return {snapshots,pending};}
 export async function clearCustomAccountCache(userId:string){await customDB.transaction('rw',customDB.snapshots,customDB.writes,async()=>{await customDB.snapshots.where('userId').equals(userId).delete();await customDB.writes.where('userId').equals(userId).delete();});}
 export type CustomCacheTypes={templates:CustomTemplate[];sessions:CustomSession[];sets:CustomSet[]};
+
+export async function resolveSetConflict(userId:string,id:string,reviewedVersion:number|null,keepDevice:boolean){
+ if(!navigator.locks)throw new Error('Conflict review requires browser lock support');
+ await navigator.locks.request('custom-workout-sync:'+userId,async()=>{
+  await customDB.transaction('rw',customDB.writes,async()=>{
+   const op=await customDB.writes.get(id);
+   if(!op||op.userId!==userId||op.state!=='conflict'||op.rpc!=='custom_save_set')throw new Error('Conflict changed; refresh');
+   const a=op.args;
+   const related=(await customDB.writes.where('userId').equals(userId).toArray()).filter(x=>x.sequence>op.sequence&&x.rpc==='custom_save_set'&&x.args.p_session===a.p_session&&x.args.p_exercise===a.p_exercise&&x.args.p_set===a.p_set);
+   if(related.length)throw new Error('Multiple pending edits for this set require review together; export a backup before reconciliation.');
+   if(keepDevice)await customDB.writes.update(id,{state:'pending',args:{...a,p_expected:reviewedVersion}});
+   else await customDB.writes.delete(id);
+  });
+ });
+}
