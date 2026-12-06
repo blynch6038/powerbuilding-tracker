@@ -7,7 +7,7 @@ export interface CustomSet {exercise_id:string;set_number:number;version:number;
 async function rpc(name:string,args:Record<string,unknown>){const {data,error}=await supabase.rpc(name,args);if(error)throw error;if(data!=='ok')throw new Error('Workout changed on another device. Refresh and review before retrying.')}
 async function rows<T>(table:string,user:string,order:string,filter?:[string,string]):Promise<T[]> {
  const result:T[]=[];
- for(let offset=0;;offset+=500){let q=supabase.from(table).select('*').eq('user_id',user);if(filter)q=q.eq(...filter);const {data,error}=await q.order(order).range(offset,offset+499);if(error)throw error;result.push(...(data as T[]));if(data.length<500)return result;}
+ for(let offset=0;;offset+=500){let q=supabase.from(table).select('*').eq('user_id',user);if(filter)q=q.eq(...filter);let ordered=q.order(order);if(table==='custom_workout_set_logs')ordered=ordered.order('set_number');if(table==='custom_workout_exercises')ordered=ordered.order('template_id');const {data,error}=await ordered.range(offset,offset+499);if(error)throw error;result.push(...(data as T[]));if(data.length<500)return result;}
 }
 export async function templates(user:string){const [t,e]=await Promise.all([rows<Omit<CustomTemplate,'exercises'>>('custom_workout_templates',user,'id'),rows<CustomExercise&{template_id:string;position:number}>('custom_workout_exercises',user,'id')]);return t.map(x=>({...x,exercises:e.filter(y=>y.template_id===x.id).sort((a,b)=>a.position-b.position)}))}
 export const sessions=(user:string)=>rows<CustomSession>('custom_workout_sessions',user,'id');
