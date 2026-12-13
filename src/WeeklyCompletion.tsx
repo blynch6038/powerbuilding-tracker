@@ -23,12 +23,12 @@ export default function WeeklyCompletion({week,day,userId,logs,choices,save}:Pro
  <p>Estimate: {chosen.reduce((n,s)=>n+(compound(s)?5:3),0)} minutes, excluding setup/warm-up. Suggestions exclude heavy lifts and muscle groups scheduled within one day. Check recovery before adding any sets.</p>
  {!mode&&available.map(s=><label key={s.key} style={{display:'block'}}><input type="checkbox" checked={selected.includes(s.key)} onChange={e=>setSelected(v=>e.target.checked?[...v,s.key]:v.filter(k=>k!==s.key))}/> {label(s.day)} · {s.exercise.name} · Set {s.setNumber}</label>)}
  {!mode&&summary.skipped.map(s=><div key={s.key}>{label(s.day)} · {s.exercise.name} · Set {s.setNumber} — skipped <button onClick={()=>void save(s,{skipped:false,done:false}).catch(e=>alert(String(e)))}>Reopen</button></div>)}<button disabled={!chosen.length&&!mode} onClick={()=>setMode(!mode)}>{mode?'Return to selection':'Start catch-up workout'}</button>
- {mode&&chosen.map(s=><CatchUpSet key={s.key} set={s} logs={own} today={day} save={save}/>)}
+ {mode&&chosen.map(s=><CatchUpSet key={s.key} set={s} logs={own} today={day} userId={userId} save={save}/>)}
  {mode&&!chosen.length&&<p>No selected open sets remain.</p>}</details></section>;
 }
-function CatchUpSet({set:s,logs,today,save}:{set:WeeklySet;logs:WorkoutLog[];today:DayName;save:Props['save']}){
+function CatchUpSet({set:s,logs,today,userId,save}:{set:WeeklySet;logs:WorkoutLog[];today:DayName;userId:string;save:Props['save']}){
  const row=logs.find(r=>r.id===s.key);
- const guidance=recommendWeight(s.week,today,s.exercise,logs);
+ const guidance=recommendWeight(s.week,today,s.exercise,logs,userId);
  const [weight,setWeight]=useState(String(row?.weight??s.exercise.target??guidance.weight??'')),[reps,setReps]=useState(String(row?.reps??(isFarmerCarry(s.exercise.id)?50:/^\d+$/.test(s.exercise.reps)?s.exercise.reps:''))),[rpe,setRpe]=useState(String(row?.rpe??'')),[error,setError]=useState(''),[busy,setBusy]=useState(false);
  return <div className="exercise"><b>{s.exercise.name} · {label(s.day)} · Set {s.setNumber}</b><p>Prescribed {s.exercise.reps} · {guidance.weight??'Choose'} lb guidance</p><label>Weight (lb)<input type="number" value={weight} onChange={e=>setWeight(e.target.value)}/></label><label>{isFarmerCarry(s.exercise.id)?'Yards':'Actual count'}<input type="number" value={reps} onChange={e=>setReps(e.target.value)}/></label><label>RPE<input type="number" min="1" max="10" step=".5" value={rpe} onChange={e=>setRpe(e.target.value)}/></label><button disabled={busy||weight===''||reps===''} onClick={async()=>{setBusy(true);try{await save(s,{weight:Number(weight),reps:Number(reps),rpe:rpe===''?null:Number(rpe),done:true})}catch(e){setError(String(e))}finally{setBusy(false)}}}>Complete original set</button><button disabled={busy} onClick={async()=>{setBusy(true);try{await save(s,{skipped:true,done:false})}catch(e){setError(String(e))}finally{setBusy(false)}}}>Skip intentionally</button>{error&&<p role="alert">{error}</p>}</div>;
 }
