@@ -108,6 +108,12 @@ assert.equal(coleAdvice.weight,175);assert.equal(coleAdvice.status,'caution');
 assert.equal(coleAdvice.previous,'Week 6: 175 lb × 10 reps (last completed set 3), max RPE 10');
 const owner=sets('Friday',pulldown.id,3,145,10,6).map((r,i)=>({...r,week:5,weight:[145,155,160][i]}));
 const ownerAdvice=recommendWeight(7,'Friday',pulldown,owner,uid);
-assert.equal(ownerAdvice.weight,165);assert.match(ownerAdvice.previous,/160 lb × 10 reps/);
+assert.equal(ownerAdvice.weight,160);assert.match(ownerAdvice.previous,/160 lb × 10 reps/);
 assert.equal(recommendWeight(7,'Friday',pulldown,cole.map(r=>({...r,weight:150})),uid).weight,150);
-assert.equal(recommendWeight(7,'Friday',pulldown,owner.map(r=>({...r,weight:145})),uid).weight,150);
+assert.equal(recommendWeight(7,'Friday',pulldown,owner.map(r=>({...r,weight:145})),uid).weight,145);
+
+const excusedPulldown=cole.map((r,i)=>({...r,weight:150,rpe:7,done:i<2,skipped:i===2}));
+assert.equal(recommendWeight(7,'Friday',pulldown,excusedPulldown,uid).weight,155);
+const skippedNext=cole.map(r=>({...r,week:7,done:false,skipped:true,weight:null,reps:null,rpe:null}));
+assert.equal(recommendWeight(8,'Friday',pulldown,[...excusedPulldown,...skippedNext],uid).status,'hold');
+assert.equal(recommendWeight(8,'Friday',pulldown,[...excusedPulldown,...skippedNext],uid).weight,150);
