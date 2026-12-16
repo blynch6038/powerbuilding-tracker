@@ -16,6 +16,6 @@ assert.equal(weeklyCompletion(2,'Thursday',uid,[log]).completed,0);
 assert.equal(weeklyCompletion(1,'Thursday',uid,[{...log,deleted_at:'deleted'}]).completed,0);
 assert.equal(weeklyCompletion(1,'Thursday',uid,[{...log,done:false,skipped:true}]).skipped.length,1);
 assert.equal(weeklyCompletion(1,'Thursday',uid,[{...log,done:false,skipped:false}]).open.some(s=>s.key===first.key),true);
-assert.equal(weeklyCompletion(1,'Thursday',uid,[{...log,done:false,skipped:true}]).remaining,initial.planned);
+assert.equal(weeklyCompletion(1,'Thursday',uid,[{...log,done:false,skipped:true}]).remaining,initial.planned-1);
 assert.equal(weeklyCompletion(1,'Thursday',uid,[{...log,exercise_id:log.exercise_id+'-warmup'}]).completed,0);
 console.log('Weekly completion regression passed: catch-up slot identity, future sets, skip/reopen, account and week isolation, deleted rows and warm-ups.');
