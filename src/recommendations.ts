@@ -33,7 +33,8 @@ export function recommendWeight(week:number,day:DayName,exercise:Exercise,allLog
  const completed=latest.filter(x=>x.done&&isLoaded(x.weight)&&x.reps!==null);
  const previousSlot=program[lastWeek-1]?.workouts.find(w=>w.day===lastDay)?.exercises.find(e=>e.id===priorId?.split('--sub--')[0]);
  const previousExercise=previousSlot?resolveExercise(previousSlot,exercise.name):exercise;
- const required=previousExercise.sets;
+ const excused=new Set(latest.filter(x=>x.skipped&&!x.done&&x.set_number>=1&&x.set_number<=previousExercise.sets).map(x=>x.set_number)).size;
+ const required=previousExercise.sets-excused;
  const plannedReps=previousExercise.reps;
  const requiredReps=numericReps(plannedReps);
  const maxRpe=Math.max(0,...latest.filter(x=>x.done&&x.rpe!==null&&x.rpe>=1&&x.rpe<=10).map(x=>x.rpe!));
@@ -48,6 +49,8 @@ export function recommendWeight(week:number,day:DayName,exercise:Exercise,allLog
  if(!finished||maxRpe>=10){
   return {weight:bench?Math.min(prescribed??lastLoad,roundTo(lastLoad,5)):priorLoad,status:'caution',reason:!finished?'Previous session was incomplete or below prescribed reps; hold or reduce and reassess.':'Previous session reached RPE 10. Do not increase until you have more reps in reserve.',previous,isBenchGoal:bench};
  }
+ const laterExcused=daysBefore.some(x=>x.skipped&&!x.done&&(x.week>lastWeek||x.week===lastWeek&&dayOrder.indexOf(x.day)>dayOrder.indexOf(lastDay)));
+ if(laterExcused||week-lastWeek>=2)return {weight:bench?Math.min(prescribed??lastLoad,lastLoad):lastLoad,status:'hold',reason:'Returning after a training break. Repeat the last actual load or reduce as needed before progressing.',previous,isBenchGoal:bench};
  if(bench){
   if(maxRpe>=9)return {weight:Math.min(prescribed??lastLoad,roundTo(lastLoad,5)),status:'hold',reason:'High exertion (RPE 9): consider maintaining the previous load rather than forcing progression.',previous,isBenchGoal:true};
   return {weight:prescribed,status:'plan',reason:maxRpe===0?'No valid RPE recorded. Follow the programmed bench target and monitor technique.':'Completed prescribed reps without maximal exertion. Follow the original bench target; no extra weight added.',previous,isBenchGoal:true};
