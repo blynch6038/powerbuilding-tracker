@@ -19,5 +19,6 @@ export function weeklyCompletion(week:number, day:DayName, userId:string, logs:W
   });
  }));
  const completed=sets.filter(s=>s.status==='completed').length;
- return {sets,planned:sets.length,completed,remaining:sets.length-completed,percent:sets.length?Math.round(completed*100/sets.length):0,open:sets.filter(s=>s.status==='open'),skipped:sets.filter(s=>s.status==='skipped'),future:sets.filter(s=>s.status==='future')};
+ const required=sets.filter(s=>s.status!=='skipped').length;
+ return {sets,planned:required,completed,remaining:required-completed,percent:required?Math.round(completed*100/required):0,open:sets.filter(s=>s.status==='open'),skipped:sets.filter(s=>s.status==='skipped'),future:sets.filter(s=>s.status==='future')};
 }
