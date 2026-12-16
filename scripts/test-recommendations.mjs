@@ -105,7 +105,7 @@ const pulldown=ex('lat-pulldown','Lat Pulldown',3,'10');
 const cole=sets('Friday',pulldown.id,3,150,10,10).map((r,i)=>({...r,week:6,weight:[150,165,175][i]}));
 const coleAdvice=recommendWeight(7,'Friday',pulldown,cole,uid);
 assert.equal(coleAdvice.weight,175);assert.equal(coleAdvice.status,'caution');
-assert.match(coleAdvice.previous,/175 lb × 10 reps \\(last completed set 3\\), max RPE 10/);
+assert.equal(coleAdvice.previous,'Week 6: 175 lb × 10 reps (last completed set 3), max RPE 10');
 const owner=sets('Friday',pulldown.id,3,145,10,6).map((r,i)=>({...r,week:5,weight:[145,155,160][i]}));
 const ownerAdvice=recommendWeight(7,'Friday',pulldown,owner,uid);
 assert.equal(ownerAdvice.weight,165);assert.match(ownerAdvice.previous,/160 lb × 10 reps/);
