@@ -14,6 +14,7 @@ export default function WarmupRows({exercise,userId,week,day,logs,save}:{exercis
    {prescribed.map(([weight,reps],i)=>{
     const n=i+1;
     const log=logs.find(l=>l.id===idFor(userId,week,day,warmupExercise.id,n));
+    if(log?.skipped&&!log.done)return <div key={n}>Warm-up {n} · Excused <button onClick={()=>void save(warmupExercise,n,{skipped:false}).catch(e=>alert(String(e)))}>Reopen</button></div>;
     return <div className="row warmup-row" key={n}>
       <b>W{n}</b>
       {(['weight','reps','rpe'] as const).map(field=>field==='rpe'?<select key={field} aria-label={exercise.name+' warm-up '+n+' RPE'} value={log?.rpe??''} onChange={e=>save(warmupExercise,n,{rpe:e.target.value===''?null:Number(e.target.value)})}><option value="">—</option>{Array.from({length:10},(_,i)=><option key={i+1} value={i+1}>{i+1}</option>)}</select>:<input key={field} type="number" inputMode="decimal"
