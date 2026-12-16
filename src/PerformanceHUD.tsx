@@ -8,7 +8,7 @@ import {recordedExerciseName} from './bulkHistory';
 import {isDumbbellExercise,isFarmerCarry,weightUnit} from './loadConvention';
 import {warmupSchedule} from './warmupSchedule';
 import {recommendWeight} from './recommendations';
-import {benchIDs,completed,loaded,setVolume,plates,position,previousSession,weeklyProgress} from './performance';
+import {benchIDs,completed,loaded,setVolume,plates,position,weeklyProgress} from './performance';
 export function RestTimer({storageKey}:{storageKey:string}){
  const [deadline,setDeadline]=useState(()=>{try{return Number(localStorage.getItem(storageKey))||0}catch{return 0}}),[now,setNow]=useState(Date.now());const announced=useRef(false);
  function update(value:number){setDeadline(value);announced.current=false;try{localStorage.setItem(storageKey,String(value))}catch{/* timer still works in memory */}}
@@ -34,18 +34,20 @@ export function WorkoutHUD({userId,week,day,exercises,logs,save,onSwap,onOvervie
  const pair=base?.id.endsWith('-warmup')?prescribedWarmups[n-1]:null;
  const exercise=base&&pair?{...base,target:pair[0],reps:String(pair[1])}:base;
  const row=exercise?rows(exercise).find(l=>l.set_number===n):undefined;
- const recommended=exercise?recommendWeight(week,day,exercise,logs).weight:null;
+ const guidance=exercise?recommendWeight(week,day,exercise,logs,userId):null;
+ const suggested=exercise?.id.endsWith('-warmup')?exercise.target:guidance?.weight??(guidance?.status==='caution'?null:exercise?.target);
  const [weight,setWeight]=useState(''),[reps,setReps]=useState(''),[rpe,setRPE]=useState('');
- useEffect(()=>{setWeight(String(row?.weight??exercise?.target??recommended??''));setReps(String(row?.reps??(/^\d+$/.test(exercise?.reps||'')?exercise.reps:'')));setRPE(String(row?.rpe??''));setFailure('')},[exercise?.id,n,row?.updated_at]);
+ useEffect(()=>{setWeight(String(row?.weight??suggested??''));setReps(String(row?.reps??(/^\d+$/.test(exercise?.reps||'')?exercise.reps:'')));setRPE(String(row?.rpe??''));setFailure('')},[userId,week,day,exercise?.id,n,row?.updated_at]);
  if(!exercise)return null;
- const previous=previousSession(logs,exercise.id,week,day);const last=previous.find(l=>l.set_number===n)||previous[0];
+
  const done=rows(exercise).filter(l=>l.done&&l.set_number<=exercise.sets).length;const allDone=!next;
  async function commit(){setSaving(true);setFailure('');try{await save(exercise,n,{weight:Number(weight),reps:Number(reps),rpe:rpe?Number(rpe):null,done:true});setEditing(null);setSelected(null)}catch{setFailure('Could not save this set. Your entries are kept.')}finally{setSaving(false)}}
  const valid=weight.trim()!==''&&Number.isFinite(Number(weight))&&Number(weight)>=0&&Number(weight)<=3000&&/^\d+$/.test(reps)&&Number(reps)>0&&Number(reps)<=1000&&(!rpe||(Number(rpe)>=1&&Number(rpe)<=10));
  return <section className="hud"><div className="hud-heading"><div><small>WEEK {week} / {day}</small><h2>{allDone?'SESSION COMPLETE':exercise.name}</h2></div><button onClick={onOverview} aria-label="Workout overview">☰</button></div><div className="hud-tools"><button onClick={()=>onSwap(exercise.id.replace(/-warmup$/,''))}>⇄ Swap exercise</button><button onClick={()=>setPlateOpen(true)}>Plate calculator</button></div>
  <div className="set-ring" onTouchStart={e=>{swipeY.current=e.touches[0].clientY}} onTouchEnd={e=>{if(swipeY.current!==null&&swipeY.current-e.changedTouches[0].clientY>60)onOverview();swipeY.current=null}} role="img" aria-label={`${done} of ${exercise.sets} ${exercise.id.endsWith('-warmup')?'warm-up':'working'} sets complete`} style={{'--progress':`${exercise.sets?done/exercise.sets*100:0}%`} as React.CSSProperties}><div><small>{editing?'EDIT SET':'SET'}</small><strong>{n}</strong><span>OF {exercise.sets}</span></div></div>
- <p className="prescribed">Prescribed: {exercise.target!==null?`${exercise.target} lb · `:''}{exercise.sets} × {exercise.reps}</p>
- {last&&<p className="last-session">Last session · {last.weight??'—'} lb × {last.reps??'—'}{last.rpe!==null?` @ RPE ${last.rpe}`:''} · Week {last.week}</p>}
+ <p className="prescribed">{exercise.id.endsWith('-warmup')?'Prescribed':'Recommended'}: {suggested!=null?`${suggested} lb · `:''}{exercise.sets} × {exercise.reps}</p>
+ {!exercise.id.endsWith('-warmup')&&guidance?.previous&&<p className="last-session">Last session · {guidance.previous}</p>}
+ {!exercise.id.endsWith('-warmup')&&guidance&&<><p>{guidance.reason}</p>{guidance.weight!==null&&<button type="button" onClick={()=>setWeight(String(guidance.weight))}>Use {guidance.weight} lb</button>}</>}
  <ExerciseNotes key={exercise.id} userId={userId} week={week} day={day} exerciseId={exercise.id}/>
  <div className="hud-fields"><label>{'WEIGHT · '+weightUnit(exercise.id).toUpperCase()}<input type="number" inputMode="decimal" min="0" max="3000" value={weight} onChange={e=>setWeight(e.target.value)}/></label><label>{exercise.reps.includes('sec')?'SECONDS':exercise.reps.includes('min')?'MINUTES':exercise.reps.includes(' m')?'DISTANCE · M':isDumbbellExercise(exercise.id)?'REPS PER ARM':'ACTUAL REPS'}<input type="number" inputMode="numeric" min="1" max="1000" value={reps} onChange={e=>setReps(e.target.value)}/></label></div><label className="hud-rpe">RPE · optional<select value={rpe} onChange={e=>setRPE(e.target.value)}><option value="">Not logged</option>{Array.from({length:19},(_,i)=>1+i*.5).map(v=><option key={v}>{v}</option>)}</select></label>
  <div className="set-strip" aria-label="Tap a set to edit">{Array.from({length:exercise.sets},(_,i)=>i+1).map(number=>{const l=rows(exercise).find(l=>l.set_number===number);return <button disabled={retired(exercise,number)} key={number} className={number===n?'current':l?.done?'logged':''} onClick={()=>setEditing(number)}><b>{l?.done?'✓ ':''}Set {number}</b><small>{l?`${l.weight??'—'} × ${l.reps??'—'}`:'—'}</small></button>})}</div>
