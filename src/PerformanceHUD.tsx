@@ -1,5 +1,6 @@
 import {bodyParts,primaryBodyPart} from './bodyParts';
 import HUDDialog from './HUDDialog';
+import {RPEPicker} from './RPEPicker';
 import React,{useEffect,useRef,useState} from 'react';
 import type {DayName,Exercise,WorkoutLog,WorkoutPatch} from './types';
 import {ExerciseNotes} from './ExerciseNotes';
@@ -49,7 +50,7 @@ export function WorkoutHUD({userId,week,day,exercises,logs,save,onSwap,onOvervie
  {!exercise.id.endsWith('-warmup')&&guidance?.previous&&<p className="last-session">Last session · {guidance.previous}</p>}
  {!exercise.id.endsWith('-warmup')&&guidance&&<><p>{guidance.reason}</p>{guidance.weight!==null&&<button type="button" onClick={()=>setWeight(String(guidance.weight))}>Use {guidance.weight} lb</button>}</>}
  <ExerciseNotes key={exercise.id} userId={userId} week={week} day={day} exerciseId={exercise.id}/>
- <div className="hud-fields"><label>{'WEIGHT · '+weightUnit(exercise.id).toUpperCase()}<input type="number" inputMode="decimal" min="0" max="3000" value={weight} onChange={e=>setWeight(e.target.value)}/></label><label>{exercise.reps.includes('sec')?'SECONDS':exercise.reps.includes('min')?'MINUTES':exercise.reps.includes(' m')?'DISTANCE · M':isDumbbellExercise(exercise.id)?'REPS PER ARM':'ACTUAL REPS'}<input type="number" inputMode="numeric" min="1" max="1000" value={reps} onChange={e=>setReps(e.target.value)}/></label></div><label className="hud-rpe">RPE · optional<select value={rpe} onChange={e=>setRPE(e.target.value)}><option value="">Not logged</option>{Array.from({length:19},(_,i)=>1+i*.5).map(v=><option key={v}>{v}</option>)}</select></label>
+ <div className="hud-fields"><label>{'WEIGHT · '+weightUnit(exercise.id).toUpperCase()}<input type="number" inputMode="decimal" min="0" max="3000" value={weight} onChange={e=>setWeight(e.target.value)}/></label><label>{exercise.reps.includes('sec')?'SECONDS':exercise.reps.includes('min')?'MINUTES':exercise.reps.includes(' m')?'DISTANCE · M':isDumbbellExercise(exercise.id)?'REPS PER ARM':'ACTUAL REPS'}<input type="number" inputMode="numeric" min="1" max="1000" value={reps} onChange={e=>setReps(e.target.value)}/></label></div><RPEPicker value={rpe} onChange={setRPE} disabled={saving}/>
  <div className="set-strip" aria-label="Tap a set to edit">{Array.from({length:exercise.sets},(_,i)=>i+1).map(number=>{const l=rows(exercise).find(l=>l.set_number===number);return <button disabled={retired(exercise,number)} key={number} className={number===n?'current':l?.done?'logged':''} onClick={()=>setEditing(number)}><b>{l?.done?'✓ ':''}Set {number}</b><small>{l?`${l.weight??'—'} × ${l.reps??'—'}`:'—'}</small></button>})}</div>
  <RestTimer storageKey={`rest:${userId}:${week}:${day}`}/><button className="primary log-set" disabled={!valid||saving||retired(exercise,n)} onClick={commit}>{saving?'Saving…':row?.done?'SAVE SET CHANGES':'LOG SET'}</button>{failure&&<p role="alert">{failure}</p>}
 

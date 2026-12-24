@@ -1,5 +1,6 @@
 import './warmups.css';
 import React from 'react';
+import {CompactRPEPicker} from './RPEPicker';
 import type{DayName,Exercise,WorkoutLog,WorkoutPatch}from './types';
 import {idFor} from './client';
 import {warmupSchedule} from './warmupSchedule';
@@ -17,7 +18,7 @@ export default function WarmupRows({exercise,userId,week,day,logs,save}:{exercis
     if(log?.skipped&&!log.done)return <div key={n}>Warm-up {n} · Excused <button onClick={()=>void save(warmupExercise,n,{skipped:false}).catch(e=>alert(String(e)))}>Reopen</button></div>;
     return <div className="row warmup-row" key={n}>
       <b>W{n}</b>
-      {(['weight','reps','rpe'] as const).map(field=>field==='rpe'?<select key={field} aria-label={exercise.name+' warm-up '+n+' RPE'} value={log?.rpe??''} onChange={e=>save(warmupExercise,n,{rpe:e.target.value===''?null:Number(e.target.value)})}><option value="">—</option>{Array.from({length:10},(_,i)=><option key={i+1} value={i+1}>{i+1}</option>)}</select>:<input key={field} type="number" inputMode="decimal"
+      {(['weight','reps','rpe'] as const).map(field=>field==='rpe'?<CompactRPEPicker key={field} label={exercise.name+' warm-up '+n+' RPE'} value={String(log?.rpe??'')} onChange={v=>save(warmupExercise,n,{rpe:v===''?null:Number(v)})}/>:<input key={field} type="number" inputMode="decimal"
         aria-label={exercise.name+' warm-up '+n+' '+field}
         placeholder={field==='weight'?String(weight):String(reps)}
         value={log?.[field]??''}

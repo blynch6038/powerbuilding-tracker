@@ -1,4 +1,5 @@
 import React,{useState} from 'react';
+import {RPEPicker} from './RPEPicker';
 import {weeklyCompletion,type WeeklySet} from './weeklyCompletion';
 import type {DayName,WorkoutLog,ExerciseSubstitution,WorkoutPatch} from './types';
 import {recommendWeight} from './recommendations';
@@ -9,6 +10,12 @@ import {isFarmerCarry} from './loadConvention';
 type Props={week:number;day:DayName;userId:string;logs:WorkoutLog[];choices:ExerciseSubstitution[];save:(set:WeeklySet,patch:WorkoutPatch)=>Promise<void>};
 const label=(d:string)=>'Day '+(['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'].indexOf(d)+1);
 const compound=(s:WeeklySet)=>/bench|squat|deadlift|romanian/i.test(s.exercise.name);
+export function WeeklyCompletionScreen({initialWeek,initialDay,...props}:Omit<Props,'week'|'day'>&{initialWeek:number;initialDay:DayName}){
+ const [week,setWeek]=useState(initialWeek),[day,setDay]=useState(initialDay);
+ const workouts=program[week-1]?.workouts??[];
+ const selectedDay=workouts.some(w=>w.day===day)?day:workouts[0]?.day??day;
+ return <><section className="exercise weekly-selectors"><label>Week<select value={week} onChange={e=>setWeek(Number(e.target.value))}>{program.map(w=><option key={w.week} value={w.week}>Week {w.week}</option>)}</select></label><label>Current training day<select value={selectedDay} onChange={e=>setDay(e.target.value as DayName)}>{workouts.map(w=><option key={w.day} value={w.day}>{label(w.day)} · {w.day}</option>)}</select></label><small>The training day filters catch-up sets from earlier days.</small></section><WeeklyCompletion key={week+':'+selectedDay} {...props} week={week} day={selectedDay}/></>;
+}
 export default function WeeklyCompletion({week,day,userId,logs,choices,save}:Props){
  const summary=weeklyCompletion(week,day,userId,logs,choices);
  const [selected,setSelected]=useState<string[]>([]),[mode,setMode]=useState(false),[minutes,setMinutes]=useState(15);
@@ -37,7 +44,7 @@ function CatchUpSet({set:s,logs,today,save}:{set:WeeklySet;logs:WorkoutLog[];tod
  const row=logs.find(r=>r.id===s.key);
  const guidance=recommendWeight(s.week,today,s.exercise,logs);
  const [weight,setWeight]=useState(String(row?.weight??s.exercise.target??guidance.weight??'')),[reps,setReps]=useState(String(row?.reps??(isFarmerCarry(s.exercise.id)?50:/^\d+$/.test(s.exercise.reps)?s.exercise.reps:''))),[rpe,setRpe]=useState(String(row?.rpe??'')),[error,setError]=useState(''),[busy,setBusy]=useState(false);
- return <div className="exercise"><b>{s.exercise.name} · {label(s.day)} · Set {s.setNumber}</b><p>Prescribed {s.exercise.reps} · {guidance.weight??'Choose'} lb guidance</p><label>Weight (lb)<input type="number" value={weight} onChange={e=>setWeight(e.target.value)}/></label><label>{isFarmerCarry(s.exercise.id)?'Yards':'Actual count'}<input type="number" value={reps} onChange={e=>setReps(e.target.value)}/></label><label>RPE<input type="number" min="1" max="10" step=".5" value={rpe} onChange={e=>setRpe(e.target.value)}/></label><button disabled={busy||weight===''||reps===''} onClick={async()=>{setBusy(true);try{await save(s,{weight:Number(weight),reps:Number(reps),rpe:rpe===''?null:Number(rpe),done:true})}catch(e){setError(String(e))}finally{setBusy(false)}}}>Complete original set</button><button disabled={busy} onClick={async()=>{setBusy(true);try{await save(s,{skipped:true,done:false})}catch(e){setError(String(e))}finally{setBusy(false)}}}>Skip intentionally</button>{error&&<p role="alert">{error}</p>}</div>;
+ return <div className="exercise"><b>{s.exercise.name} · {label(s.day)} · Set {s.setNumber}</b><p>Prescribed {s.exercise.reps} · {guidance.weight??'Choose'} lb guidance</p><label>Weight (lb)<input type="number" value={weight} onChange={e=>setWeight(e.target.value)}/></label><label>{isFarmerCarry(s.exercise.id)?'Yards':'Actual count'}<input type="number" value={reps} onChange={e=>setReps(e.target.value)}/></label><RPEPicker value={rpe} onChange={setRpe} disabled={busy}/><button disabled={busy||weight===''||reps===''} onClick={async()=>{setBusy(true);try{await save(s,{weight:Number(weight),reps:Number(reps),rpe:rpe===''?null:Number(rpe),done:true})}catch(e){setError(String(e))}finally{setBusy(false)}}}>Complete original set</button><button disabled={busy} onClick={async()=>{setBusy(true);try{await save(s,{skipped:true,done:false})}catch(e){setError(String(e))}finally{setBusy(false)}}}>Skip intentionally</button>{error&&<p role="alert">{error}</p>}</div>;
 }
 export function WeeklyAdherence({userId,logs,choices}:{userId:string;logs:WorkoutLog[];choices:ExerciseSubstitution[]}){
  const latest=Math.max(0,...logs.filter(r=>r.user_id===userId&&(r.done||r.skipped)&&!r.deleted_at).map(r=>r.week));

@@ -4,3 +4,20 @@ dialog.hud-sheet{position:fixed;inset:auto 0 0;margin:0 auto;color:#f6f4ef}dialo
 @property --progress{syntax:'<percentage>';inherits:false;initial-value:0%}.set-ring{transition:--progress .3s ease}
 
 .version-label{font-size:10px;letter-spacing:1.5px;color:#ff9b55;margin-bottom:14px}.update-notice{padding:14px;border:1px solid #ff781f;border-radius:14px;display:flex;align-items:center;gap:12px;background:#29211c;margin-bottom:18px;font-size:13px}.update-notice button{background:#ff781f;border-radius:10px;padding:12px;color:#111;font-weight:700;flex-shrink:0}
+
+/* Match the native quick-entry RPE control without changing the existing theme. */
+.rpe-picker{display:grid;gap:8px;margin:14px 0;text-align:left}
+.rpe-heading{display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.rpe-heading span{font-size:12px;color:var(--pb-muted)}
+.rpe-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+.rpe-grid .rpe-choice,.hud .rpe-grid .rpe-choice,.hud-sheet .rpe-grid .rpe-choice{width:100%;min-width:0;min-height:44px;height:auto;padding:8px 0;border-radius:8px;background:var(--pb-panel);color:var(--pb-text);border:1px solid var(--pb-border);font-size:15px;font-weight:700}
+.rpe-grid .rpe-choice.selected,.hud .rpe-grid .rpe-choice.selected,.hud-sheet .rpe-grid .rpe-choice.selected{background:var(--pb-accent);color:#111213;border-color:var(--pb-accent)}
+.rpe-secondary{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.rpe-secondary label,.hud-sheet .rpe-secondary label{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;color:var(--pb-muted);margin:0}
+.rpe-secondary select{max-width:100%;min-height:44px;padding:8px;border:1px solid var(--pb-border);border-radius:8px;background:var(--pb-panel);color:var(--pb-text)}
+.rpe-secondary .rpe-clear,.hud .rpe-secondary .rpe-clear,.hud-sheet .rpe-secondary .rpe-clear{min-height:44px;height:auto;padding:8px;border:0;background:transparent;color:var(--pb-accent);font-size:12px}
+.row .rpe-compact{min-height:44px;height:auto;font-size:16px;background:var(--pb-panel);border:1px solid var(--pb-border);color:var(--pb-text);padding:4px}
+.row dialog.hud-sheet{text-align:left;grid-column:auto}
+.more-menu .action{display:flex;justify-content:space-between;align-items:center;min-height:52px}
+.more-back{margin-bottom:12px;color:var(--pb-accent)}
+.weekly-selectors{display:grid;gap:12px}.weekly-selectors label{display:grid;gap:6px;color:var(--pb-muted);font-size:13px}.weekly-selectors select{width:100%;min-height:44px;padding:8px;border:1px solid var(--pb-border);border-radius:8px}
