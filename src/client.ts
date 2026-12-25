@@ -1,14 +1,17 @@
 import {createClient} from '@supabase/supabase-js';
 import Dexie,{type Table} from 'dexie';
+import type {CachedWorkout} from './pb2Model';
 import type {DayName,WorkoutLog,ExerciseSubstitution,ExerciseNote} from './types';
 export const supabase=createClient('https://qfrkiymocabzwwdmomnq.supabase.co','sb_publishable_rifW_O3CX_xlF7uF48obQQ_bUP-qPC7',{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
 class WorkoutDB extends Dexie {
  logs!:Table<WorkoutLog,string>;
  notes!:Table<ExerciseNote,string>;
+ pb2!:Table<CachedWorkout,[string,string]>;
  substitutions!:Table<ExerciseSubstitution,string>;
  constructor(){super('powerbuilding-workouts-v1');this.version(1).stores({logs:'id,user_id,dirty,[user_id+week+day]'});
  this.version(2).stores({logs:'id,user_id,dirty,[user_id+week+day]',substitutions:'id,user_id,dirty'});
- this.version(3).stores({logs:'id,user_id,dirty,[user_id+week+day]',substitutions:'id,user_id,dirty',notes:'id,user_id,dirty'});}
+ this.version(3).stores({logs:'id,user_id,dirty,[user_id+week+day]',substitutions:'id,user_id,dirty',notes:'id,user_id,dirty'});
+ this.version(4).stores({pb2:'[user_id+day_id],user_id'});}
 }
 export const db=new WorkoutDB();
 export const idFor=(u:string,w:number,d:DayName,e:string,s:number):string=>[u,w,d,e,s].join(':');
@@ -109,4 +112,5 @@ export async function synchronize(userId:string,onRemoteLogs?:(rows:WorkoutLog[]
   return pending.length+pendingSubs.length;
  }finally{syncing=false;}
 }
+
 

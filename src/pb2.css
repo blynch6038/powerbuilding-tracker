@@ -1,0 +1,11 @@
+.pb2 progress{width:100%;accent-color:var(--accent,#ff7900);height:12px}
+.pb2 .pb2-between{display:flex;align-items:center;gap:8px;justify-content:space-between}
+.pb2 .pb2-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.pb2 .pb2-set{border-top:1px solid #444;padding:14px 0;display:grid;gap:10px}
+.pb2 .pb2-focus-set{border-top:0}
+.pb2 .pb2-line{display:block;margin:4px 0}
+.pb2 textarea{width:100%;min-height:64px;background:#18191b;color:inherit;border:1px solid #555;border-radius:8px;padding:10px}
+.pb2 label{display:block;margin:8px 0}
+.pb2 .exercise>button.action{margin:6px 4px 6px 0}
+.pb2 details{padding:12px 0;overflow-wrap:anywhere}
+.pb2 .recommendation{margin:10px 0}
