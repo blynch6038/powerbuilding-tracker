@@ -34,10 +34,10 @@ function Summary({r}:{r:Record2}){return <div><b>{r.status}</b>{r.results.map((r
 function Note({value,disabled,save}:{value:string;disabled:boolean;save:(s:string)=>void}){
  const [draft,setDraft]=useState(value);useEffect(()=>setDraft(value),[value]);return <label>Exercise notes<textarea disabled={disabled} value={draft} onChange={e=>{setDraft(e.target.value);save(e.target.value)}}/></label>;
 }
-function CatalogPicker({catalog,base,current,close,apply}:{catalog:SharedCatalog;base:Movement;current:Movement;close:()=>void;apply:(m:Movement)=>Promise<boolean>}){
+export function CatalogPicker({catalog,base,current,close,apply}:{catalog:SharedCatalog;base:Movement;current:Movement;close:()=>void;apply:(m:Movement)=>Promise<boolean>}){
  const [query,setQuery]=useState(''),[equipment,setEquipment]=useState(''),[muscle,setMuscle]=useState(''),[selected,setSelected]=useState<CatalogExercise|null>(null),[reps,setReps]=useState(''),[distance,setDistance]=useState(''),[seconds,setSeconds]=useState(''),[rpe,setRPE]=useState(''),[side,setSide]=useState('both'),[error,setError]=useState(''),[busy,setBusy]=useState(false);
  const source=catalog.resolve(current.name),eligible=catalog.browsePB2('').filter(e=>catalogEligible(base,e)&&e.id!==source?.id&&!choices(base).some(m=>catalog.resolve(m.name)?.id===e.id));
- const equipmentOptions=[...new Set(eligible.map(e=>e.equipment))].sort(),muscleOptions=[...new Set(eligible.flatMap(e=>e.primary))].sort();
+ const equipmentOptions=[...new Set(eligible.map(e=>e.equipment))].sort(),muscleOptions=[...new Set(eligible.flatMap(e=>[...e.primary,...e.secondary]))].sort();
  const queryIDs=new Set(catalog.browsePB2(query).map(e=>e.id));
  const matches=eligible.filter(e=>queryIDs.has(e.id)&&(!equipment||e.equipment===equipment)&&(!muscle||e.primary.includes(muscle)||e.secondary.includes(muscle)));
  const relation=(e:CatalogExercise)=>source?catalog.relationPB2(source.id,e.id):undefined;

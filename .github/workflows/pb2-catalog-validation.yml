@@ -1,0 +1,25 @@
+name: Validate PB2 catalog browser
+on:
+  push:
+    branches: [feature/shared-catalog-rehearsal]
+permissions:
+  contents: read
+jobs:
+  catalog-browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.15.1
+          run_install: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm add --save-dev --ignore-scripts --save-exact playwright@1.55.0
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: node scripts/test-pb2-browser.mjs
