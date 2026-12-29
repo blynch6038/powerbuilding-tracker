@@ -1,3 +1,4 @@
-export interface CatalogExercise {id:string;name:string;tracking:string;load_basis:string;distance_unit:string|null;status:string;reason:string}
-export interface SharedCatalog {releaseId:string;resolve(name:string):CatalogExercise|undefined;search(q:string):CatalogExercise[];valid(e:CatalogExercise|undefined):boolean}
+export interface CatalogExercise {id:string;name:string;family:string;category:string;equipment:string;primary:string[];secondary:string[];tracking:string;load_basis:string;distance_unit:string|null;status:string;reason:string}
+export interface SharedCatalog {releaseId:string;resolve(name:string):CatalogExercise|undefined;search(q:string):CatalogExercise[];valid(e:CatalogExercise|undefined):boolean;browsePB2(q:string):CatalogExercise[];relationPB2(from:string,to:string):"suggested"|"conditional"|undefined}
 export function loadCatalog(options:{client:unknown;product:'original'|'custom';platform:'web'|'ios';accountId:string;cache:{get(key:string):unknown;set(key:string,value:unknown):void};online?:boolean;capabilities?:string[];programIds?:Set<string>;localEnabled:boolean}):Promise<SharedCatalog|null>;
+

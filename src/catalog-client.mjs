@@ -69,7 +69,10 @@ export function createCatalog(bundle,{capabilities=[],product='custom',programId
  const resolveLegacy=(type,key,context='')=>ids.get(legacy.get(JSON.stringify([product,type,key,context])));
  const search=q=>{const n=normalize(q);return bundle.exercises.filter(e=>valid(e)&&(normalize(e.name).includes(n)||(aliasById.get(e.id)||[]).some(x=>x.includes(n))))};
  const alternatives=(id,explicit=false)=>valid(ids.get(id))?bundle.edges.filter(x=>x.from_id===id&&valid(ids.get(x.to_id))&&x.decision===(explicit?'conditional':'suggested')).map(x=>({...x,exercise:ids.get(x.to_id)})):[];
- return {releaseId:bundle.release_id,resolve,resolveLegacy,search,alternatives,valid};
+ // Eight-week browsing is a separate explicit opt-in API; ten-week scope stays unchanged.
+ const browsePB2=q=>{const n=normalize(q);return product==='original'?bundle.exercises.filter(e=>e.status!=='held'&&!blocked.has(e.tracking)&&allowed.has(e.tracking)&&(normalize(e.name).includes(n)||(aliasById.get(e.id)||[]).some(x=>x.includes(n)))):[]};
+ const relationPB2=(from,to)=>bundle.edges.find(x=>x.from_id===from&&x.to_id===to)?.decision;
+ return {releaseId:bundle.release_id,resolve,resolveLegacy,search,alternatives,valid,browsePB2,relationPB2};
 }
 // Cache injected by product; keyed by verified account and channel. Explicit live disable
 // clears eligibility, never returns an active cached provider. Failed fetch may use verified cache.
@@ -87,3 +90,4 @@ export async function loadCatalog({client,product,platform,accountId,cache,onlin
  if(!state?.enabled)return null;
  try{await verifyBundle(state.bundle,state.manifest);return createCatalog(state.bundle,{capabilities,product,programIds});}catch{return null;}
 }
+
