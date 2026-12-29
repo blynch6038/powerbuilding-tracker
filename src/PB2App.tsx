@@ -2,7 +2,7 @@ import React,{useEffect,useState} from 'react';
 import {liveQuery} from 'dexie';
 import {db,supabase} from './client';
 import {days,plan,editWorkout,resolveWorkout,syncPB2} from './pb2Sync';
-import {allSets,canComplete,choices,countField,makeRecord,movement,orderOf,suggest,target,untouched,validEntry,catalogEligible,makeCatalogMovement,replaceMovement,type CachedWorkout,type Entry,type Movement,type PlanDay,type Plan,type Record2} from './pb2Model';
+import {allSets,canComplete,choices,countField,makeRecord,movement,orderOf,suggest,target,untouched,validEntry,catalogPickerResults,makeCatalogMovement,replaceMovement,type CachedWorkout,type Entry,type Movement,type PlanDay,type Plan,type Record2} from './pb2Model';
 import type {WorkoutLog,TabName} from './types';
 import {recordedExerciseName} from './bulkHistory';
 import {weightUnit} from './loadConvention';
@@ -36,10 +36,7 @@ function Note({value,disabled,save}:{value:string;disabled:boolean;save:(s:strin
 }
 export function CatalogPicker({catalog,base,current,close,apply}:{catalog:SharedCatalog;base:Movement;current:Movement;close:()=>void;apply:(m:Movement)=>Promise<boolean>}){
  const [query,setQuery]=useState(''),[equipment,setEquipment]=useState(''),[muscle,setMuscle]=useState(''),[selected,setSelected]=useState<CatalogExercise|null>(null),[reps,setReps]=useState(''),[distance,setDistance]=useState(''),[seconds,setSeconds]=useState(''),[rpe,setRPE]=useState(''),[side,setSide]=useState('both'),[error,setError]=useState(''),[busy,setBusy]=useState(false);
- const source=catalog.resolve(current.name),eligible=catalog.browsePB2('').filter(e=>catalogEligible(base,e)&&e.id!==source?.id&&!choices(base).some(m=>catalog.resolve(m.name)?.id===e.id));
- const equipmentOptions=[...new Set(eligible.map(e=>e.equipment))].sort(),muscleOptions=[...new Set(eligible.flatMap(e=>[...e.primary,...e.secondary]))].sort();
- const queryIDs=new Set(catalog.browsePB2(query).map(e=>e.id));
- const matches=eligible.filter(e=>queryIDs.has(e.id)&&(!equipment||e.equipment===equipment)&&(!muscle||e.primary.includes(muscle)||e.secondary.includes(muscle)));
+ const {source,equipmentOptions,muscleOptions,matches}=catalogPickerResults(catalog,base,current,query,equipment,muscle);
  const relation=(e:CatalogExercise)=>source?catalog.relationPB2(source.id,e.id):undefined;
  const groups=[{name:'Suggested alternatives',items:matches.filter(e=>relation(e)==='suggested')},{name:'Conditional alternatives · review prescription',items:matches.filter(e=>relation(e)==='conditional')},{name:'Other catalog exercises · manual selection',items:matches.filter(e=>!relation(e))}];
  function pick(e:CatalogExercise){setSelected(e);setReps('');setDistance('');setSeconds('');setRPE('');setSide('both');setError('')}

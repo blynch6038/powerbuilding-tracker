@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
 import {spawn} from 'node:child_process';
+import {readFileSync} from 'node:fs';
+const fixture=JSON.parse(readFileSync(new URL('./pb2-equipment-fixture.json',import.meta.url)));
 const server=spawn('pnpm',['exec','vite','--host','127.0.0.1','--port','4173'],{stdio:'ignore'});
 let browser;
 try {
@@ -13,6 +15,25 @@ try {
  await page.getByRole('dialog').waitFor();
  assert.equal(await page.getByText('Fixture Held',{exact:true}).count(),0);
  assert.equal(await page.getByText('Fixture Band',{exact:true}).count(),0);
+ for(const [mode,expected] of Object.entries(fixture.expected)){
+  await page.goto('http://127.0.0.1:4173/scripts/pb2-browser-fixture.html?mode='+mode);
+  await page.getByRole('dialog').waitFor();
+  const filter=page.getByLabel('Equipment');
+  assert.deepEqual(await filter.locator('option').evaluateAll(opts=>opts.map(o=>o.value).filter(Boolean)),expected,mode);
+  for(const equipment of expected){
+    await filter.selectOption(equipment);
+    const result=page.locator('.programButton small');
+    const labels=await result.allTextContents();
+    assert.ok(labels.length>0&&labels.every(x=>x.startsWith(equipment+' · ')),mode+': '+equipment);
+  }
+ }
+ await page.goto('http://127.0.0.1:4173/scripts/pb2-browser-fixture.html');
+ await page.getByRole('dialog').waitFor();
+ await page.getByLabel('Equipment').selectOption('Barbell');
+ const sameEquipment=page.locator('.programButton small');
+ assert.ok((await sameEquipment.allTextContents()).every(x=>x.startsWith('Barbell · ')));
+ assert.ok(await sameEquipment.count()>0);
+ assert.equal(await page.getByRole('button',{name:/^Fixture Press/}).count(),0);
  await page.getByLabel('Equipment').selectOption('Dumbbell');assert.equal(await page.getByText('Fixture Cable Press',{exact:false}).count(),0);
  await page.getByLabel('Muscle group').selectOption('chest');
  await page.getByLabel('Search exercises').fill('alias press');

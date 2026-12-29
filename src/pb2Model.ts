@@ -1,5 +1,5 @@
 import type {WorkoutLog} from './types';
-import type {CatalogExercise} from './catalog-client.mjs';
+import type {SharedCatalog,CatalogExercise} from './catalog-client.mjs';
 export interface Movement {id:string;name:string;sets:number;reps?:string;notes?:string;loadUnit?:string;distanceUnit?:string;side?:string;load?:number;rpe?:number;distance?:number;durationSeconds?:number;restSeconds?:number;options?:Movement[];catalogRelease?:string;catalogTracking?:string;catalogLoadBasis?:string;catalogCategory?:string}
 export interface PlanDay {id:string;day:string;name:string;guide?:string;category?:string;exercises:Movement[]}
 export interface Plan {name:string;weeks:{week:number;workouts:PlanDay[]}[]}
@@ -32,6 +32,17 @@ export function catalogEligible(base:Movement,e:CatalogExercise){
  if(mode==='reps')return e.category!=='cardio'&&(e.tracking==='reps'&&e.load_basis==='No external load by default'||e.tracking==='load_reps'&&!!loadBasisUnits[e.load_basis]);
  if(mode==='distance')return e.tracking==='load_distance'&&e.distance_unit==='yd'&&!!loadBasisUnits[e.load_basis];
  return e.tracking==='duration'&&e.load_basis==='No external load by default'&&(e.category==='cardio')===isCardio(base);
+}
+// Shared by the picker and regression tests: equipment is a filter, never an exclusion based on the current movement.
+export function catalogPickerResults(catalog:SharedCatalog,base:Movement,current:Movement,query='',equipment='',muscle=''){
+ const source=catalog.resolve(current.catalogRelease?current.id:current.name);
+ const builtIn=new Set(choices(base).map(m=>catalog.resolve(m.name)?.id));
+ const eligible=catalog.browsePB2('').filter(e=>catalogEligible(base,e)&&e.id!==source?.id&&!builtIn.has(e.id));
+ const equipmentOptions=[...new Set(eligible.map(e=>e.equipment))].sort();
+ const muscleOptions=[...new Set(eligible.flatMap(e=>e.primary))].sort();
+ const queryIDs=new Set(catalog.browsePB2(query).map(e=>e.id));
+ const matches=eligible.filter(e=>queryIDs.has(e.id)&&(!equipment||e.equipment===equipment)&&(!muscle||e.primary.includes(muscle)||e.secondary.includes(muscle)));
+ return {source,eligible,equipmentOptions,muscleOptions,matches};
 }
 export interface CatalogPrescription {reps?:string;distance?:number;durationSeconds?:number;rpe?:number;side?:string}
 const validReps=(s:unknown)=>typeof s==='string'&&/^([1-9]\d{0,2})(-([1-9]\d{0,2}))?$/.test(s)&&s.split('-').map(Number).every(n=>n<=100)&&Number(s.split('-')[0])<=Number(s.split('-').at(-1));

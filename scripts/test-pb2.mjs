@@ -73,3 +73,26 @@ const cardioCandidate={...candidate,tracking:'duration',category:'cardio',load_b
 assert.equal(catalogEligible(cardio,cardioCandidate),true);assert.equal(catalogEligible(cardio,{...cardioCandidate,category:'strength'}),false);
 assert.equal(makeCatalogMovement(cardio,cardioCandidate,'v0.4',{durationSeconds:1200,rpe:6}).durationSeconds,1200);
 console.log('PASS PB2 catalog prescription, same slot sets, pinned sync roundtrip, mode matching, held exclusion, no legacy weight transfer, locked set and restoration.');
+
+const equipmentFixture=JSON.parse(readFileSync(new URL('./pb2-equipment-fixture.json',import.meta.url)));
+const equipmentRows=equipmentFixture.rows.flatMap(([equipment,tracking,load_basis,category,distance_unit,status],i)=>[0,1].map(j=>({
+ id:'pb-equip-fixture-'+i+'-'+j,name:'Equipment fixture '+i+'-'+j,equipment,tracking,load_basis,category,distance_unit:distance_unit||null,status,family:'fixture',primary:['chest'],secondary:['triceps'],reason:'Synthetic classification'
+})));
+const {createCatalog}=await import('../src/catalog-client.mjs');
+const equipmentCatalog=createCatalog({release_id:'v0.4',contract_version:1,exercises:equipmentRows,aliases:[],edges:[],legacy_map:[]},{product:'original',capabilities:['reps','load_reps','duration','load_distance']});
+const {catalogPickerResults}=model;
+const allMovements=days.flatMap(d=>d.exercises);
+const slots={reps:m,distance:allMovements.find(x=>x.name==='Suitcase Carry'),duration:allMovements.find(x=>x.name==='Forearm Plank'),cardio:allMovements.find(x=>x.name==='Stair Stepper')};
+for(const [mode,baseMovement] of Object.entries(slots)){
+ const full=catalogPickerResults(equipmentCatalog,baseMovement,baseMovement);
+ assert.deepEqual(full.equipmentOptions,equipmentFixture.expected[mode],mode);
+ for(const equipment of full.equipmentOptions){
+  const matches=catalogPickerResults(equipmentCatalog,baseMovement,baseMovement,'',equipment,'triceps').matches;
+  assert.ok(matches.length>0 && matches.every(e=>e.equipment===equipment));
+  const source=matches[0],current=makeCatalogMovement(baseMovement,source,'v0.4',{reps:'10',distance:50,durationSeconds:60,rpe:7});
+  const same=catalogPickerResults(equipmentCatalog,baseMovement,current,'',equipment).matches;
+  assert.ok(same.length>0 && same.every(e=>e.equipment===equipment&&e.id!==source.id));
+  assert.ok(catalogPickerResults(equipmentCatalog,baseMovement,current,source.name,equipment).matches.every(e=>e.id!==source.id));
+ }
+}
+console.log('PASS all 76 catalog equipment classifications across four logging modes, same-equipment replacement and current-ID exclusion');
