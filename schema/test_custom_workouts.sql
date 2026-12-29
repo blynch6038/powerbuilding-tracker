@@ -35,3 +35,6 @@ begin
  if exists(select 1 from public.custom_workout_templates) or exists(select 1 from public.custom_workout_template_versions) or exists(select 1 from public.custom_workout_sessions) or exists(select 1 from public.custom_workout_set_logs) then raise exception 'account deletion cascade failed'; end if;
 end $test$;
 rollback;
+
+-- Only on the isolated catalog rehearsal branch; no deployment.
+\ir test_catalog_rehearsal.sql
