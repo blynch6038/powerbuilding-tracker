@@ -46,19 +46,27 @@ export function nameKey(name:string){
  return aliases[raw]??raw;
 }
 export function suggest(m:Movement,week:number,day:string,plan:Plan,records:Record<string,Record2>,user:string,logs:WorkoutLog[],nameFor:(l:WorkoutLog)=>string,perHand:(l:WorkoutLog)=>boolean):{pounds?:number;prior?:string;reason:string}{
- const empty={reason:'No comparable working set. Choose a starting load.'}; const unit=m.loadUnit; if(!unit||week<1||week>8)return empty;
+ const empty={reason:'No comparable working set. Choose a starting load.'}; const unit=m.loadUnit; if(!user.trim()||!unit||week<1||week>8)return empty;
  const wrist=m.name.includes('Wrist'),goal=(wrist?[6,6,7,7,6,7,8,8]:[6,7,7,8,6,7,8,8])[week-1];
  const range=m.reps?.split(' ')[0].split('-').map(Number)??[], min=range[0],top=range.at(-1);
  const step=unit==='lb / hand'||m.name.startsWith('Barbell')||m.name.startsWith('Trap Bar')?5:2.5;
  if(week===5)return {reason:'Deload · choose a lighter weight at RPE 6.'};
  for(const w of [...plan.weeks].reverse().filter(w=>w.week<week&&w.week!==5)){
-  const d=w.workouts.find(x=>x.day===day); const r=d&&records[d.id]; if(!r||r.user_id!==user||!r.completed_at)continue;
-  const result=r.results.find(x=>x.exercise===m.name);const last=result&&[...result.sets].reverse().find(s=>s.completed&&!s.skipped);const load=Number(last?.load);if(!last||!result||!Number.isFinite(load)||load<=0)continue;
+  const d=w.workouts.find(x=>x.day===day); const r=d&&records[d.id]; if(!d||!r||r.user_id!==user)continue;
+  const index=d.exercises.findIndex((x,index)=>choices(x).some(a=>a.name===m.name)&&r.results[index]?.exercise===m.name);
+  const result=r.results[index];const completed=result?.sets.filter(s=>s.completed&&!s.skipped)??[];
+  const last=completed.at(-1);const load=Number(last?.load);if(!last||!result||!Number.isFinite(load)||load<=0)continue;
   const prior='Week '+w.week+' · '+load+' '+unit+' × '+(m.distance!=null?last.distance+' yd':last.reps);
-  if(!last.rpe||!last.reps||!min||!top)return {pounds:load,prior,reason:'Repeat the previous load and check effort.'};
-  const effort=Number(last.rpe),count=Number(last.reps);
-  if(effort>=10||count<min)return {prior,reason:'Review a lower weight before repeating this set.'};
-  const ready=wrist?result.sets.every(s=>s.completed&&Number(s.reps)>=20&&s.rpe!==''&&Number(s.rpe)<=(w.week<=4?7:8)):count>=top&&effort<=8;
+  const hold=(reason:string)=>({pounds:load,prior,reason});
+  if(!min||!top)return hold('Repeat the previous load and check effort.');
+  const validReps=(s:Entry)=>/^\d+$/.test(s.reps)&&Number.isSafeInteger(Number(s.reps));
+  const validRPE=(s:Entry)=>s.rpe.trim()!==''&&Number(s.rpe)>=1&&Number(s.rpe)<=10;
+  if(completed.some(s=>validRPE(s)&&Number(s.rpe)===10||validReps(s)&&Number(s.reps)<min))return {prior,reason:'Review a lower weight before repeating this set.'};
+  if(w.week!==week-1)return hold('Returning after a training break or deload. Repeat the previous load and reassess.');
+  const expected=d.exercises[index].sets;
+  if(!r.completed_at||result.sets.length!==expected||completed.length!==expected)return hold('Previous session was incomplete or excused. Repeat the previous load and reassess.');
+  if(!completed.every(s=>validReps(s)&&validRPE(s)&&Number.isFinite(Number(s.load))&&Number(s.load)>0))return hold('Repeat the previous load and check effort.');
+  const ready=wrist?completed.every(s=>Number(s.reps)>=20&&Number(s.rpe)<=(w.week<=4?7:8)):Number(last.reps)>=top&&completed.every(s=>Number(s.rpe)<=8);
   if(ready&&(wrist||step===2.5))return {prior,reason:'Use the smallest available increase if controlled.'};
   return {pounds:ready?load+step:load,prior,reason:ready?'Top reps reached. Increase 5 lb.':'Hold weight and build reps.'};
  }

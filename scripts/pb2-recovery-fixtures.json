@@ -1,0 +1,507 @@
+[
+  {
+    "name": "Complete and controlled",
+    "week": 2,
+    "priorWeek": 1,
+    "finished": true,
+    "sets": [
+      {
+        "load": "155",
+        "reps": "10",
+        "distance": "",
+        "durationSeconds": "",
+        "rpe": "7",
+        "completed": true
+      },
+      {
+        "load": "155",
+        "reps": "10",
+        "distance": "",
+        "durationSeconds": "",
+        "rpe": "7",
+        "completed": true
+      },
+      {
+        "load": "155",
+        "reps": "10",
+        "distance": "",
+        "durationSeconds": "",
+        "rpe": "7",
+        "completed": true
+      },
+      {
+        "load": "155",
+        "reps": "10",
+        "distance": "",
+        "durationSeconds": "",
+        "rpe": "7",
+        "completed": true
+      }
+    ],
+    "expected": 160,
+    "reason": "Top reps reached. Increase 5 lb."
+  },
+  {
+    "name": "Partial session",
+    "week": 2,
+    "priorWeek": 1,
+    "finished": true,
+    "sets": [
+      {
+        "load": "155",
+        "reps": "10",
+        "distance": "",
+        "durationSeconds": "",
+        "rpe": "7",
+        "completed": true
+      },
+      {
+        "load": "155",
+        "reps": "10",
+        "distance": "",
+        "durationSeconds": "",
+        "rpe": "7",
+        "completed": true
+      },
+      {
+        "load": "155",
+        "reps": "10",
+        "distance": "",
+        "durationSeconds": "",
+        "rpe": "7",
+        "completed": false
+      },
+      {
+        "load": "155",
+        "reps": "10",
+        "distance": "",
+        "durationSeconds": "",
+        "rpe": "7",
+        "completed": false
+      }
+    ],
+    "expected": 155,
+    "reason": "Previous session was incomplete or excused. Repeat the previous load and reassess."
+  },
+  {
+    "name": "Excused set",
+    "week": 2,
+    "priorWeek": 1,
+    "finished": true,
+    "sets": [
+      {
+        "load": "155",
+        "reps": "10",
+        "distance": "",
+        "durationSeconds": "",
+        "rpe": "7",
+        "completed": true
+      },
+      {
+        "load": "155",
+        "reps": "10",
+        "distance": "",
+        "durationSeconds": "",
+        "rpe": "7",
+        "completed": true
+      },
+      {
+        "load": "155",
+        "reps": "10",
+        "distance": "",
+        "durationSeconds": "",
+        "rpe": "7",
+        "completed": false,
+        "skipped": true
+      },
+      {
+        "load": "155",
+        "reps": "10",
+        "distance": "",
+        "durationSeconds": "",
+        "rpe": "7",
+        "completed": true
+      }
+    ],
+    "expected": 155,
+    "reason": "Previous session was incomplete or excused. Repeat the previous load and reassess."
+  },
+  {
+    "name": "Unfinished workout",
+    "week": 2,
+    "priorWeek": 1,
+    "finished": false,
+    "sets": [
+      {
+        "load": "155",
+        "reps": "10",
+        "distance": "",
+        "durationSeconds": "",
+        "rpe": "7",
+        "completed": true
+      },
+      {
+        "load": "155",
+        "reps": "10",
+        "distance": "",
+        "durationSeconds": "",
+        "rpe": "7",
+        "completed": true
+      },
+      {
+        "load": "155",
+        "reps": "10",
+        "distance": "",
+        "durationSeconds": "",
+        "rpe": "7",
+        "completed": true
+      },
+      {
+        "load": "155",
+        "reps": "10",
+        "distance": "",
+        "durationSeconds": "",
+        "rpe": "7",
+        "completed": true
+      }
+    ],
+    "expected": 155,
+    "reason": "Previous session was incomplete or excused. Repeat the previous load and reassess."
+  },
+  {
+    "name": "Earlier maximal effort",
+    "week": 2,
+    "priorWeek": 1,
+    "finished": true,
+    "sets": [
+      {
+        "load": "155",
+        "reps": "10",
+        "distance": "",
+        "durationSeconds": "",
+        "rpe": "10",
+        "completed": true
+      },
+      {
+        "load": "155",
+        "reps": "10",
+        "distance": "",
+        "durationSeconds": "",
+        "rpe": "7",
+        "completed": true
+      },
+      {
+        "load": "155",
+        "reps": "10",
+        "distance": "",
+        "durationSeconds": "",
+        "rpe": "7",
+        "completed": true
+      },
+      {
+        "load": "155",
+        "reps": "10",
+        "distance": "",
+        "durationSeconds": "",
+        "rpe": "7",
+        "completed": true
+      }
+    ],
+    "expected": null,
+    "reason": "Review a lower weight before repeating this set."
+  },
+  {
+    "name": "Earlier low reps",
+    "week": 2,
+    "priorWeek": 1,
+    "finished": true,
+    "sets": [
+      {
+        "load": "155",
+        "reps": "7",
+        "distance": "",
+        "durationSeconds": "",
+        "rpe": "7",
+        "completed": true
+      },
+      {
+        "load": "155",
+        "reps": "10",
+        "distance": "",
+        "durationSeconds": "",
+        "rpe": "7",
+        "completed": true
+      },
+      {
+        "load": "155",
+        "reps": "10",
+        "distance": "",
+        "durationSeconds": "",
+        "rpe": "7",
+        "completed": true
+      },
+      {
+        "load": "155",
+        "reps": "10",
+        "distance": "",
+        "durationSeconds": "",
+        "rpe": "7",
+        "completed": true
+      }
+    ],
+    "expected": null,
+    "reason": "Review a lower weight before repeating this set."
+  },
+  {
+    "name": "Missing RPE",
+    "week": 2,
+    "priorWeek": 1,
+    "finished": true,
+    "sets": [
+      {
+        "load": "155",
+        "reps": "10",
+        "distance": "",
+        "durationSeconds": "",
+        "rpe": "",
+        "completed": true
+      },
+      {
+        "load": "155",
+        "reps": "10",
+        "distance": "",
+        "durationSeconds": "",
+        "rpe": "7",
+        "completed": true
+      },
+      {
+        "load": "155",
+        "reps": "10",
+        "distance": "",
+        "durationSeconds": "",
+        "rpe": "7",
+        "completed": true
+      },
+      {
+        "load": "155",
+        "reps": "10",
+        "distance": "",
+        "durationSeconds": "",
+        "rpe": "7",
+        "completed": true
+      }
+    ],
+    "expected": 155,
+    "reason": "Repeat the previous load and check effort."
+  },
+  {
+    "name": "Invalid RPE",
+    "week": 2,
+    "priorWeek": 1,
+    "finished": true,
+    "sets": [
+      {
+        "load": "155",
+        "reps": "10",
+        "distance": "",
+        "durationSeconds": "",
+        "rpe": "0",
+        "completed": true
+      },
+      {
+        "load": "155",
+        "reps": "10",
+        "distance": "",
+        "durationSeconds": "",
+        "rpe": "7",
+        "completed": true
+      },
+      {
+        "load": "155",
+        "reps": "10",
+        "distance": "",
+        "durationSeconds": "",
+        "rpe": "7",
+        "completed": true
+      },
+      {
+        "load": "155",
+        "reps": "10",
+        "distance": "",
+        "durationSeconds": "",
+        "rpe": "7",
+        "completed": true
+      }
+    ],
+    "expected": 155,
+    "reason": "Repeat the previous load and check effort."
+  },
+  {
+    "name": "Earlier fractional high RPE",
+    "week": 2,
+    "priorWeek": 1,
+    "finished": true,
+    "sets": [
+      {
+        "load": "155",
+        "reps": "10",
+        "distance": "",
+        "durationSeconds": "",
+        "rpe": "8.5",
+        "completed": true
+      },
+      {
+        "load": "155",
+        "reps": "10",
+        "distance": "",
+        "durationSeconds": "",
+        "rpe": "7",
+        "completed": true
+      },
+      {
+        "load": "155",
+        "reps": "10",
+        "distance": "",
+        "durationSeconds": "",
+        "rpe": "7",
+        "completed": true
+      },
+      {
+        "load": "155",
+        "reps": "10",
+        "distance": "",
+        "durationSeconds": "",
+        "rpe": "7",
+        "completed": true
+      }
+    ],
+    "expected": 155,
+    "reason": "Hold weight and build reps."
+  },
+  {
+    "name": "Travel gap",
+    "week": 3,
+    "priorWeek": 1,
+    "finished": true,
+    "sets": [
+      {
+        "load": "155",
+        "reps": "10",
+        "distance": "",
+        "durationSeconds": "",
+        "rpe": "7",
+        "completed": true
+      },
+      {
+        "load": "155",
+        "reps": "10",
+        "distance": "",
+        "durationSeconds": "",
+        "rpe": "7",
+        "completed": true
+      },
+      {
+        "load": "155",
+        "reps": "10",
+        "distance": "",
+        "durationSeconds": "",
+        "rpe": "7",
+        "completed": true
+      },
+      {
+        "load": "155",
+        "reps": "10",
+        "distance": "",
+        "durationSeconds": "",
+        "rpe": "7",
+        "completed": true
+      }
+    ],
+    "expected": 155,
+    "reason": "Returning after a training break or deload. Repeat the previous load and reassess."
+  },
+  {
+    "name": "Return from deload",
+    "week": 6,
+    "priorWeek": 4,
+    "finished": true,
+    "sets": [
+      {
+        "load": "155",
+        "reps": "10",
+        "distance": "",
+        "durationSeconds": "",
+        "rpe": "7",
+        "completed": true
+      },
+      {
+        "load": "155",
+        "reps": "10",
+        "distance": "",
+        "durationSeconds": "",
+        "rpe": "7",
+        "completed": true
+      },
+      {
+        "load": "155",
+        "reps": "10",
+        "distance": "",
+        "durationSeconds": "",
+        "rpe": "7",
+        "completed": true
+      },
+      {
+        "load": "155",
+        "reps": "10",
+        "distance": "",
+        "durationSeconds": "",
+        "rpe": "7",
+        "completed": true
+      }
+    ],
+    "expected": 155,
+    "reason": "Returning after a training break or deload. Repeat the previous load and reassess."
+  },
+  {
+    "name": "Deload remains manual",
+    "week": 5,
+    "priorWeek": 4,
+    "finished": true,
+    "sets": [
+      {
+        "load": "155",
+        "reps": "10",
+        "distance": "",
+        "durationSeconds": "",
+        "rpe": "7",
+        "completed": true
+      },
+      {
+        "load": "155",
+        "reps": "10",
+        "distance": "",
+        "durationSeconds": "",
+        "rpe": "7",
+        "completed": true
+      },
+      {
+        "load": "155",
+        "reps": "10",
+        "distance": "",
+        "durationSeconds": "",
+        "rpe": "7",
+        "completed": true
+      },
+      {
+        "load": "155",
+        "reps": "10",
+        "distance": "",
+        "durationSeconds": "",
+        "rpe": "7",
+        "completed": true
+      }
+    ],
+    "expected": null,
+    "reason": "Deload · choose a lighter weight at RPE 6."
+  }
+]

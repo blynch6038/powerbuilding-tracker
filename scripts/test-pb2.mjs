@@ -44,6 +44,16 @@ assert.equal(suggest(m,1,'Monday',plan,{},'other',[prior],name,hand).pounds,unde
 assert.equal(suggest(m,5,'Monday',plan,{},user,[prior],name,hand).pounds,undefined);
 r.completed_at='2026-12-22';r.results[0].sets[0]={...emptyEntry(),load:'155',reps:'8',rpe:'7',completed:true};
 r.results[0].sets[2]={...emptyEntry(),load:'155',reps:'10',rpe:'8',completed:true};
-assert.equal(suggest(m,2,'Monday',plan,{[day.id]:r},user,[],name,hand).pounds,160);
+assert.equal(suggest(m,2,'Monday',plan,{[day.id]:r},user,[],name,hand).pounds,155);
 r.results[0].sets[2].rpe='10';assert.equal(suggest(m,2,'Monday',plan,{[day.id]:r},user,[],name,hand).pounds,undefined);
 console.log('PB2 plan, payload, account isolation, revision conflicts, actual sets and guidance contracts passed.');
+
+for(const f of JSON.parse(readFileSync(new URL('./pb2-recovery-fixtures.json',import.meta.url),'utf8'))){
+ const priorDay=plan.weeks[f.priorWeek-1].workouts.find(d=>d.day==='Monday');
+ const currentDay=plan.weeks[f.week-1].workouts.find(d=>d.day==='Monday');
+ const record=makeRecord(user,priorDay);record.results[0].sets=f.sets;if(f.finished)record.completed_at='2026-12-22';
+ const result=suggest(currentDay.exercises[0],f.week,'Monday',plan,{[priorDay.id]:record},user,[],name,hand);
+ assert.equal(result.pounds??null,f.expected,f.name);assert.equal(result.reason,f.reason,f.name);
+}
+assert.equal(suggest(m,1,'Monday',plan,{},'', [{...prior,user_id:''}],name,hand).pounds,undefined);
+console.log('Shared PB2 recovery fixtures passed.');
