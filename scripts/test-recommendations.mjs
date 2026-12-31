@@ -1,8 +1,9 @@
 import {build} from 'esbuild';
 import assert from 'node:assert/strict';
 const output=await build({entryPoints:['src/recommendations.ts'],bundle:true,platform:'node',format:'esm',write:false,logLevel:'silent'});
-const {recommendWeight}=await import('data:text/javascript;base64,'+Buffer.from(output.outputFiles[0].text).toString('base64'));
+const {recommendWeight:recommendWeightForAccount}=await import('data:text/javascript;base64,'+Buffer.from(output.outputFiles[0].text).toString('base64'));
 const uid='test-user';
+const recommendWeight=(week,day,exercise,logs,activeUserId=uid)=>recommendWeightForAccount(week,day,exercise,logs,activeUserId);
 function sets(day,id,count,weight,reps,rpe,done=true){return Array.from({length:count},(_,i)=>({id:uid+':1:'+day+':'+id+':'+(i+1),user_id:uid,week:1,day,exercise_id:id,set_number:i+1,weight,reps,rpe,done,updated_at:'2026-10-24T00:00:00Z',deleted_at:null,dirty:0}));}
 const logs=[
  ...sets('Monday','barbell-bench-press',5,155,5,5),
@@ -117,3 +118,17 @@ assert.equal(recommendWeight(7,'Friday',pulldown,excusedPulldown,uid).weight,155
 const skippedNext=cole.map(r=>({...r,week:7,done:false,skipped:true,weight:null,reps:null,rpe:null}));
 assert.equal(recommendWeight(8,'Friday',pulldown,[...excusedPulldown,...skippedNext],uid).status,'hold');
 assert.equal(recommendWeight(8,'Friday',pulldown,[...excusedPulldown,...skippedNext],uid).weight,150);
+
+// An explicit active account is required, even when history is empty or Week 10 is fixed.
+for(const owner of [undefined,'','   ','other']){
+ for(const week of [2,10]){
+  const advice=recommendWeightForAccount(week,'Monday',bench,logs,owner);
+  assert.equal(advice.weight,null);assert.equal(advice.status,'caution');
+ }
+}
+for(const bad of [{...logs[0],user_id:''},{...logs[0],user_id:'other'}]){
+ const advice=recommendWeightForAccount(2,'Monday',bench,[...logs,bad],uid);assert.equal(advice.weight,null);assert.equal(advice.status,'caution');
+}
+assert.equal(recommendWeightForAccount(10,'Monday',{...bench,target:135},[],uid).weight,135);
+assert.equal(recommendWeightForAccount(10,'Monday',bench,[],undefined).weight,null);
+console.log('Explicit account and fixed taper isolation passed.');
