@@ -51,30 +51,51 @@ export function suggest(m:Movement,week:number,day:string,plan:Plan,records:Reco
  const range=m.reps?.split(' ')[0].split('-').map(Number)??[], min=range[0],top=range.at(-1);
  const step=unit==='lb / hand'||m.name.startsWith('Barbell')||m.name.startsWith('Trap Bar')?5:2.5;
  if(week===5)return {reason:'Deload · choose a lighter weight at RPE 6.'};
- for(const w of [...plan.weeks].reverse().filter(w=>w.week<week&&w.week!==5)){
+ const validReps=(s:Entry)=>/^\d+$/.test(s.reps)&&Number.isSafeInteger(Number(s.reps));
+ const validRPE=(s:Entry)=>s.rpe.trim()!==''&&Number(s.rpe)>=1&&Number(s.rpe)<=10;
+ const validDistance=(s:Entry)=>s.distance.trim()!==''&&Number.isFinite(Number(s.distance))&&Number(s.distance)>=0;
+ let deloadPrior:string|undefined;
+ for(const w of [...plan.weeks].reverse().filter(w=>w.week<week)){
   const d=w.workouts.find(x=>x.day===day); const r=d&&records[d.id]; if(!d||!r||r.user_id!==user)continue;
   const index=d.exercises.findIndex((x,index)=>choices(x).some(a=>a.name===m.name)&&r.results[index]?.exercise===m.name);
   const result=r.results[index];const completed=result?.sets.filter(s=>s.completed&&!s.skipped)??[];
-  const last=completed.at(-1);const load=Number(last?.load);if(!last||!result||!Number.isFinite(load)||load<=0)continue;
-  const prior='Week '+w.week+' · '+load+' '+unit+' × '+(m.distance!=null?last.distance+' yd':last.reps);
+  const last=completed.at(-1);if(!last||!result)continue;
+  const load=Number(last.load);
+  const usableLoad=last.load.trim()!==''&&Number.isFinite(load)&&load>0;
+  const prior='Week '+w.week+' · '+(usableLoad?load+' '+unit+' × '+(m.distance!=null?last.distance+' yd':last.reps):'last completed set has no usable positive load');
   const hold=(reason:string)=>({pounds:load,prior,reason});
-  if(!min||!top)return hold('Repeat the previous load and check effort.');
-  const validReps=(s:Entry)=>/^\d+$/.test(s.reps)&&Number.isSafeInteger(Number(s.reps));
-  const validRPE=(s:Entry)=>s.rpe.trim()!==''&&Number(s.rpe)>=1&&Number(s.rpe)<=10;
-  if(completed.some(s=>validRPE(s)&&Number(s.rpe)===10||validReps(s)&&Number(s.reps)<min))return {prior,reason:'Review a lower weight before repeating this set.'};
+  // Recovery evidence must be inspected even on distance movements and during a deload.
+  if(completed.some(s=>validRPE(s)&&Number(s.rpe)===10))return {prior,reason:'Review a lower weight before repeating this set.'};
+  if(m.distance!=null&&completed.some(s=>validDistance(s)&&Number(s.distance)<m.distance!))return {prior,reason:'Previous carry was shorter than prescribed. Review the load before repeating the prescribed distance.'};
+  if(m.distance==null&&min&&completed.some(s=>validReps(s)&&Number(s.reps)<min))return {prior,reason:'Review a lower weight before repeating this set.'};
+  if(!usableLoad)return {prior,reason:'The latest completed set has no usable positive load. Choose a load manually.'};
+  if(m.distance!=null&&!completed.every(validDistance))return {prior,reason:'Review the recorded carry distance before choosing a load.'};
+  if(w.week===5){
+   if(completed.some(s=>validRPE(s)&&Number(s.rpe)>8))return {prior,reason:'High effort during deload. Review a lower weight before resuming progression.'};
+   // A normal deload does not replace the non-deload working baseline.
+   deloadPrior=prior;continue;
+  }
   if(w.week!==week-1)return hold('Returning after a training break or deload. Repeat the previous load and reassess.');
   const expected=d.exercises[index].sets;
   if(!r.completed_at||result.sets.length!==expected||completed.length!==expected)return hold('Previous session was incomplete or excused. Repeat the previous load and reassess.');
+  if(m.distance!=null)return hold('Previous carry met the prescribed distance. Adjust for effort.');
+  if(!min||!top)return hold('Repeat the previous load and check effort.');
   if(!completed.every(s=>validReps(s)&&validRPE(s)&&Number.isFinite(Number(s.load))&&Number(s.load)>0))return hold('Repeat the previous load and check effort.');
   const ready=wrist?completed.every(s=>Number(s.reps)>=20&&Number(s.rpe)<=(w.week<=4?7:8)):Number(last.reps)>=top&&completed.every(s=>Number(s.rpe)<=8);
   if(ready&&(wrist||step===2.5))return {prior,reason:'Use the smallest available increase if controlled.'};
   return {pounds:ready?load+step:load,prior,reason:ready?'Top reps reached. Increase 5 lb.':'Hold weight and build reps.'};
  }
- const matches=logs.filter(l=>l.user_id===user&&l.done&&!l.skipped&&!l.deleted_at&&!/warmup|floor-press|max-test/.test(l.exercise_id)&&l.set_number>0&&l.weight!=null&&Number.isFinite(l.weight)&&l.weight>0&&l.weight<=3000&&l.reps!=null&&l.reps>0&&perHand(l)===(unit==='lb / hand')&&nameKey(nameFor(l))===nameKey(m.name)&&(m.distance==null?l.reps<=20:l.reps===m.distance));
+ if(deloadPrior)return {prior:deloadPrior,reason:'No non-deload working baseline. Choose a load manually before resuming progression.'};
+ const matches=logs.filter(l=>l.user_id===user&&l.done&&!l.skipped&&!l.deleted_at&&!/warmup|floor-press|max-test/.test(l.exercise_id)&&l.set_number>0&&l.weight!=null&&Number.isFinite(l.weight)&&l.weight>0&&l.weight<=3000&&l.reps!=null&&l.reps>0&&perHand(l)===(unit==='lb / hand')&&nameKey(nameFor(l))===nameKey(m.name)&&(m.distance!=null||l.reps<=20));
  matches.sort((a,b)=>(b.completed_at??b.updated_at).localeCompare(a.completed_at??a.updated_at)||b.set_number-a.set_number);
  const row=matches[0];if(!row||row.weight==null||row.reps==null)return empty;
  const prior='10-week · '+row.weight+' '+unit+' × '+row.reps+(m.distance==null?'':' yd')+(row.rpe==null?'':' · RPE '+row.rpe);
- if(m.distance!=null)return {pounds:row.weight,prior,reason:'Same carry and distance. Adjust for effort.'};
+ if(m.distance!=null){
+  if(row.rpe===10)return {prior,reason:'Review a lower weight before repeating this set.'};
+  if(row.reps<m.distance)return {prior,reason:'Previous carry was shorter than prescribed. Review the load before repeating the prescribed distance.'};
+  if(row.reps!==m.distance)return {prior,reason:'Previous carry distance differs from the prescribed distance. Choose a load manually.'};
+  return {pounds:row.weight,prior,reason:'Same carry and distance. Adjust for effort.'};
+ }
  if(!top)return empty;
  const reserve=Math.min(4,Math.max(0,10-(row.rpe??10)));
  const start=Math.floor(Math.min(row.weight,row.weight*(30+row.reps+reserve)/(30+top+10-goal))/step)*step;

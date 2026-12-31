@@ -49,11 +49,30 @@ r.results[0].sets[2].rpe='10';assert.equal(suggest(m,2,'Monday',plan,{[day.id]:r
 console.log('PB2 plan, payload, account isolation, revision conflicts, actual sets and guidance contracts passed.');
 
 for(const f of JSON.parse(readFileSync(new URL('./pb2-recovery-fixtures.json',import.meta.url),'utf8'))){
- const priorDay=plan.weeks[f.priorWeek-1].workouts.find(d=>d.day==='Monday');
- const currentDay=plan.weeks[f.week-1].workouts.find(d=>d.day==='Monday');
- const record=makeRecord(user,priorDay);record.results[0].sets=f.sets;if(f.finished)record.completed_at='2026-12-22';
- const result=suggest(currentDay.exercises[0],f.week,'Monday',plan,{[priorDay.id]:record},user,[],name,hand);
+ const dayName=f.day??'Monday';
+ const findDay=week=>plan.weeks[week-1].workouts.find(d=>d.day===dayName);
+ const currentDay=findDay(f.week);
+ const movementName=f.movement??currentDay.exercises[0].name;
+ const current=currentDay.exercises.flatMap(m=>[m,...(m.options??[])]).find(m=>m.name===movementName);
+ const records={};
+ for(const history of [{week:f.priorWeek,finished:f.finished,sets:f.sets,owner:f.owner},...(f.additional??[])]){
+  const priorDay=findDay(history.week);
+  const idx=priorDay.exercises.findIndex(m=>[m,...(m.options??[])].some(x=>x.name===movementName));
+  const record=makeRecord(history.owner??user,priorDay);record.results[idx].exercise=movementName;record.results[idx].sets=history.sets;
+  if(history.finished)record.completed_at='2026-12-22';records[priorDay.id]=record;
+ }
+ const result=suggest(current,f.week,dayName,plan,records,user,[],name,hand);
  assert.equal(result.pounds??null,f.expected,f.name);assert.equal(result.reason,f.reason,f.name);
 }
 assert.equal(suggest(m,1,'Monday',plan,{},'', [{...prior,user_id:''}],name,hand).pounds,undefined);
 console.log('Shared PB2 recovery fixtures passed.');
+
+// Ten-week carry history must also honor maximal effort and changed distance, not select a stale exact-distance row.
+const carry=plan.weeks[0].workouts.find(d=>d.day==='Thursday').exercises.find(m=>m.name==='Suitcase Carry').options.find(m=>m.name==='Farmers Carry');
+const carryRow={...prior,exercise_id:'farmer-carry',weight:50,reps:50,rpe:7};
+const carryAdvice=rows=>suggest(carry,1,'Thursday',plan,{},user,rows,()=>'Farmer Carry',()=>true);
+assert.equal(carryAdvice([carryRow]).pounds,50);
+assert.equal(carryAdvice([{...carryRow,rpe:10}]).pounds,undefined);
+assert.equal(carryAdvice([carryRow,{...carryRow,id:'latest',updated_at:'2026-12-21',reps:25}]).pounds,undefined);
+assert.equal(carryAdvice([{...carryRow,reps:75}]).pounds,undefined);
+console.log('Legacy carry distance and RPE fallback safeguards passed.');
