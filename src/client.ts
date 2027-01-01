@@ -81,6 +81,7 @@ export async function cloudRows<T extends SyncRow>(table:LegacyTable,userId:stri
 }
 
 const sameSet=(a:WorkoutLog,b:WorkoutLog)=>a.updated_at===b.updated_at&&a.weight===b.weight&&a.reps===b.reps&&a.rpe===b.rpe&&a.done===b.done&&a.completed_at===b.completed_at&&!!a.skipped===!!b.skipped&&a.deleted_at===b.deleted_at&&!!a.restore_deleted===!!b.restore_deleted;
+const olderVersion=(incoming:number|undefined,current:number|undefined)=>current!=null&&(incoming==null||incoming<current);
 const sameChoice=(a:ExerciseSubstitution,b:ExerciseSubstitution)=>a.updated_at===b.updated_at&&a.replacement===b.replacement;
 const running=new Map<string,Promise<WorkoutLog[]>>();
 async function runSync(userId:string):Promise<WorkoutLog[]>{
@@ -106,7 +107,9 @@ async function runSync(userId:string):Promise<WorkoutLog[]>{
    for(const row of remote){
     const local=await db.logs.get(row.id);lease.current();
     if(local&&local.user_id!==userId)throw new Error('Local record belongs to another account.');
-    const emptyDraft=local?.dirty===1&&!local.done&&!local.skipped&&local.weight==null&&local.reps==null;
+    // Never roll back a server-owned revision or replace a newer conflict snapshot.
+    if(local&&(olderVersion(row.version,local.version)||olderVersion(row.version,local.conflictRemote?.version)))continue;
+    const emptyDraft=local?.dirty===1&&local.version==null&&!local.done&&!local.skipped&&local.weight==null&&local.reps==null&&local.rpe==null&&!local.completed_at&&!local.deleted_at&&!local.restore_deleted&&!local.conflictRemote;
     if(local?.dirty===1){
      if(emptyDraft&&row.done){await db.logs.put({...row,dirty:0,conflictRemote:undefined});continue;}
      if(local.version!==row.version||!!row.deleted_at&&!local.restore_deleted)await db.logs.put({...local,conflictRemote:row});
@@ -129,7 +132,7 @@ async function runSync(userId:string):Promise<WorkoutLog[]>{
    if(error)throw error;
    if(data==='conflict'){
     const remote=await readRow<WorkoutLog>('set_logs',p.id,lease);
-    await db.transaction('rw',db.logs,async()=>{const latest=await db.logs.get(p.id);lease.current();if(remote&&latest?.dirty&&latest.user_id===userId&&latest.version===p.version)await db.logs.put({...latest,conflictRemote:remote});});
+    await db.transaction('rw',db.logs,async()=>{const latest=await db.logs.get(p.id);lease.current();if(remote&&latest?.dirty&&latest.user_id===userId&&latest.version===p.version&&!olderVersion(remote.version,latest.conflictRemote?.version)&&!olderVersion(remote.version,latest.version))await db.logs.put({...latest,conflictRemote:remote});});
     if(!remote)throw new Error('Set conflict awaiting cloud read-back.');
     return;
    }
@@ -148,6 +151,7 @@ async function runSync(userId:string):Promise<WorkoutLog[]>{
   await db.transaction('rw',db.substitutions,async()=>{
    for(const row of remote){const local=await db.substitutions.get(row.id);lease.current();
     if(local&&local.user_id!==userId)throw new Error('Local exercise choice belongs to another account.');
+    if(local&&(olderVersion(row.version,local.version)||olderVersion(row.version,local.conflictRemoteChoice?.version)))continue;
     if(local?.dirty){if(local.version!==row.version)await db.substitutions.put({...local,conflictRemoteChoice:row});continue;}
     if(!local||local.version!==row.version)await db.substitutions.put({...row,dirty:0,conflictRemoteChoice:undefined});
    }lease.current();
@@ -161,7 +165,7 @@ async function runSync(userId:string):Promise<WorkoutLog[]>{
    if(error)throw error;
    if(data==='conflict'){
     const cloud=await readRow<ExerciseSubstitution>('exercise_substitutions',row.id,lease);
-    await db.transaction('rw',db.substitutions,async()=>{const latest=await db.substitutions.get(row.id);lease.current();if(cloud&&latest?.dirty&&latest.user_id===userId&&latest.version===row.version)await db.substitutions.put({...latest,conflictRemoteChoice:cloud});});
+    await db.transaction('rw',db.substitutions,async()=>{const latest=await db.substitutions.get(row.id);lease.current();if(cloud&&latest?.dirty&&latest.user_id===userId&&latest.version===row.version&&!olderVersion(cloud.version,latest.conflictRemoteChoice?.version)&&!olderVersion(cloud.version,latest.version))await db.substitutions.put({...latest,conflictRemoteChoice:cloud});});
     if(!cloud)throw new Error('Exercise conflict awaiting cloud read-back.');
     return;
    }
@@ -202,4 +206,24 @@ export async function syncStatus(user:string){
  const counts=[logs.filter(x=>x.dirty).length,choices.filter(x=>x.dirty).length,notes.filter(x=>x.dirty).length,pb2.filter(x=>x.dirty).length];
  const conflicts=logs.filter(x=>x.conflictRemote).length+choices.filter(x=>x.conflictRemoteChoice).length+pb2.filter(x=>x.conflict).length;
  return {pending:counts.reduce((a,b)=>a+b,0),conflicts,counts};
+}
+
+const reviewChanged=()=>new Error('This conflict changed. Review the latest device and cloud versions before resolving.');
+export async function resolveReviewedSet(user:string,review:WorkoutLog,useCloud:boolean){
+ const epoch=accountGeneration();if(!isCurrentAccount(user,epoch)||review.user_id!==user)throw reviewChanged();
+ await db.transaction('rw',db.logs,async()=>{
+  const current=await db.logs.get(review.id);
+  if(!isCurrentAccount(user,epoch)||!current?.conflictRemote||JSON.stringify(current)!==JSON.stringify(review)||current.conflictRemote.user_id!==user)throw reviewChanged();
+  const remote=current.conflictRemote;
+  await db.logs.put(useCloud?{...remote,dirty:0,conflictRemote:undefined}:{...current,version:remote.version,conflictRemote:undefined,restore_deleted:!!remote.deleted_at,updated_at:new Date().toISOString(),dirty:1});
+ });
+}
+export async function resolveReviewedChoice(user:string,review:ExerciseSubstitution,useCloud:boolean){
+ const epoch=accountGeneration();if(!isCurrentAccount(user,epoch)||review.user_id!==user)throw reviewChanged();
+ await db.transaction('rw',db.substitutions,async()=>{
+  const current=await db.substitutions.get(review.id);
+  if(!isCurrentAccount(user,epoch)||!current?.conflictRemoteChoice||JSON.stringify(current)!==JSON.stringify(review)||current.conflictRemoteChoice.user_id!==user)throw reviewChanged();
+  const remote=current.conflictRemoteChoice;
+  await db.substitutions.put(useCloud?{...remote,dirty:0,conflictRemoteChoice:undefined}:{...current,version:remote.version,conflictRemoteChoice:undefined,updated_at:new Date().toISOString(),dirty:1});
+ });
 }
