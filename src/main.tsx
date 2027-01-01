@@ -12,7 +12,7 @@ import React,{useEffect,useState} from 'react';
 import type {User} from '@supabase/supabase-js';
 import type{DayName,Exercise,WorkoutLog,WorkoutPatch,TabName,ExerciseSubstitution}from './types';
 import{createRoot}from'react-dom/client';
-import{supabase,db,idFor,synchronize}from './client';
+import{supabase,db,idFor,synchronize,syncStatus,accountGeneration}from './client';
 import{program,maxTest}from './program';
 import './style.css';
 import './selectors.css';
@@ -30,14 +30,14 @@ import './hud.css';
 const dayLabel=(day:DayName):string=>({Monday:'Day 1',Tuesday:'Day 2',Wednesday:'Day 3',Thursday:'Day 4',Friday:'Day 5',Saturday:'Day 6'})[day]||day;
 const historyExerciseName=(ex:Exercise,id:string)=>id===ex.id?canonicalExerciseName(ex.originalName||ex.name):canonicalExerciseName(id.split('--sub--').slice(1).join('--sub--').replace(/-/g,' '));
 function App(){
-const[resetMode,setResetMode]=useState(false),[resetSent,setResetSent]=useState(false),[resetBusy,setResetBusy]=useState(false),[user,setUser]=useState<User|null>(null),[loading,setLoading]=useState(true),[email,setEmail]=useState(''),[password,setPassword]=useState(''),[error,setError]=useState(''),[week,setWeek]=useState(1),[day,setDay]=useState<DayName>('Monday'),[tab,setTab]=useState<TabName>(location.hash==='#history'?'History':'Today'),[logs,setLogs]=useState<WorkoutLog[]>([]),[cloudLogs,setCloudLogs]=useState<WorkoutLog[]>([]),[substitutions,setSubstitutions]=useState<ExerciseSubstitution[]>([]),[status,setStatus]=useState('Ready'),[newPassword,setNewPassword]=useState(''),[passwordSetup,setPasswordSetup]=useState(false);
+const[resetMode,setResetMode]=useState(false),[resetSent,setResetSent]=useState(false),[resetBusy,setResetBusy]=useState(false),[user,setUser]=useState<User|null>(null),[loading,setLoading]=useState(true),[email,setEmail]=useState(''),[password,setPassword]=useState(''),[error,setError]=useState(''),[week,setWeek]=useState(1),[day,setDay]=useState<DayName>('Monday'),[tab,setTab]=useState<TabName>(location.hash==='#history'?'History':'Today'),[logs,setLogs]=useState<WorkoutLog[]>([]),[substitutions,setSubstitutions]=useState<ExerciseSubstitution[]>([]),[status,setStatus]=useState('Ready'),[newPassword,setNewPassword]=useState(''),[passwordSetup,setPasswordSetup]=useState(false);
 const [pb2,setPB2]=useState(false);
 const [overview,setOverview]=useState(false),[order,setOrder]=useState<string[]>([]);
 const [applyFuture,setApplyFuture]=useState(true);
 const [restoredUser,setRestoredUser]=useState<string|null>(null);
 useEffect(()=>{
  setRestoredUser(null);setPB2(false);
- setWeek(1);setDay('Monday');setLogs([]);setCloudLogs([]);setSubstitutions([]);
+ setWeek(1);setDay('Monday');setLogs([]);setSubstitutions([]);setStatus('Ready');
  if(!user)return;
  setPB2(isPB2(user.id));
  const saved=readWorkoutSelection(user.id);setWeek(saved.week);setDay(saved.day);
@@ -48,21 +48,27 @@ useEffect(()=>{
  rememberWorkoutSelection(user.id,week,day);
 },[user?.id,restoredUser,week,day]);
 useEffect(()=>{supabase.auth.getSession().then(({data})=>{setUser(data.session?.user||null);setLoading(false)});const{data:{subscription}}=supabase.auth.onAuthStateChange((event,session)=>{setUser(session?.user||null);if(event==='PASSWORD_RECOVERY'||(event==='SIGNED_IN'&&location.hash.includes('type=invite')))setPasswordSetup(true)});return()=>subscription.unsubscribe()},[]);
-async function reload(){if(!user)return;try{const [savedLogs,savedChoices]=await Promise.all([db.logs.where('user_id').equals(user.id).toArray(),db.substitutions.where('user_id').equals(user.id).toArray()]);setLogs(savedLogs);setSubstitutions(savedChoices)}catch(e){setStatus('Local storage problem: '+(e instanceof Error?e.message:'Unknown error'))}}
-async function sync(){if(!user||!navigator.onLine)return;setStatus('Syncing');try{if(localStorage.getItem(planKey(user.id))!==null&&!isPB2(user.id))void syncPB2(user.id).catch(()=>{});await synchronize(user.id,rows=>setCloudLogs(rows.map(row=>({...row,dirty:0} as WorkoutLog))));const pending=await db.logs.where('user_id').equals(user.id).filter(l=>l.dirty===1).count();setStatus(pending?pending+' set edits pending sync or conflict':'Synced')}catch(e){setStatus('Sync paused: '+(e instanceof Error?e.message:'Unknown error'))}finally{await reload()}}
+async function reload(){if(!user)return;const uid=user.id,epoch=accountGeneration();try{const [savedLogs,savedChoices]=await Promise.all([db.logs.where('user_id').equals(uid).toArray(),db.substitutions.where('user_id').equals(uid).toArray()]);if(accountGeneration()!==epoch)return;setLogs(savedLogs);setSubstitutions(savedChoices)}catch(e){if(accountGeneration()===epoch)setStatus('Local storage problem: '+(e instanceof Error?e.message:'Unknown error'))}}
+async function sync(){
+ if(!user)return;const uid=user.id,epoch=accountGeneration(),active=()=>accountGeneration()===epoch;
+ if(!navigator.onLine){setStatus('Offline · edits saved on device');return;}
+ setStatus('Syncing');
+ try{
+  const tasks=[synchronize(uid)];
+  if(localStorage.getItem(planKey(uid))!==null)tasks.push(syncPB2(uid));
+  const results=await Promise.allSettled(tasks);
+  if(!active())return;
+  const summary=await syncStatus(uid);if(!active())return;
+  const errors=results.filter(r=>r.status==='rejected').length;
+  const pending=summary.pending,conflicts=summary.conflicts;
+  const messages=[errors?'Sync needs retry':null,pending?pending+' edits pending across both plans':null,conflicts?conflicts+' conflicts need review':null].filter(Boolean);
+  setStatus(messages.length?messages.join(' · '):'Synced');
+ }catch(e){if(active())setStatus('Sync paused: '+(e instanceof Error?e.message:'Unknown error'))}
+ finally{if(active())await reload()}
+}
 useEffect(()=>{reload();if(user)sync()},[user?.id]);
 useEffect(()=>{const timer=setInterval(()=>sync(),45000),online=()=>sync();window.addEventListener('online',online);return()=>{clearInterval(timer);window.removeEventListener('online',online)}},[user?.id]);
-const displayedLogs=React.useMemo(()=>{
- const merged=new Map<string,WorkoutLog>();
- for(const row of cloudLogs.filter(x=>x.user_id===user?.id))merged.set(row.id,row);
- for(const row of logs.filter(x=>x.user_id===user?.id)){
-  const remote=merged.get(row.id);
-  if(!remote||row.dirty||row.updated_at>=remote.updated_at)merged.set(row.id,row);
-  // Preserve server-imported completed sets instead of displaying an incomplete local draft.
-  if(remote?.done&&!row.done&&row.updated_at<remote.updated_at)merged.set(row.id,remote);
- }
- return [...merged.values()];
-},[logs,cloudLogs,user?.id]);
+const displayedLogs=React.useMemo(()=>logs.filter(x=>x.user_id===user?.id),[logs,user?.id]);
 const workout=program[week-1].workouts.find(w=>w.day===day)||program[week-1].workouts[0];
 const orderKey='exercise-order:'+user?.id+':'+week+':'+workout.day;
 useEffect(()=>{try{const value=JSON.parse(localStorage.getItem(orderKey)||'[]');setOrder(Array.isArray(value)?value.filter(x=>typeof x==='string'):[])}catch{setOrder([])}},[orderKey]);
@@ -117,7 +123,7 @@ if(!user)return <main className="login"><div className="logo">P</div><h1>Powerbu
 if(passwordSetup)return <main className="login"><div className="logo">P</div><h1>Create your password</h1><form className="panel" onSubmit={async e=>{e.preventDefault();const {error}=await supabase.auth.updateUser({password:newPassword});if(error)setError(error.message);else{setPasswordSetup(false);history.replaceState({},'',location.pathname)}}}><input type="password" required minLength={12} value={newPassword} onChange={e=>setNewPassword(e.target.value)} placeholder="12+ character password"/>{error&&<p className="error">{error}</p>}<button className="primary">Save password</button></form></main>;
 function switchPlan(active:boolean){try{localStorage.setItem(planKey(user!.id),active?'1':'0');setPB2(active);setTab('Today');history.replaceState({},'',location.pathname+location.search)}catch{setStatus('Could not save training plan selection')}}
 if(restoredUser!==user.id)return <main className="login">Loading training plan…</main>;
-if(pb2)return <PB2App key={user.id} user={user.id} email={user.email} logs={displayedLogs} exportBackup={exportBackup} onReturn={()=>switchPlan(false)}/>;
+if(pb2)return <PB2App key={user.id} user={user.id} email={user.email} logs={displayedLogs} legacyStatus={status} exportBackup={exportBackup} onReturn={()=>switchPlan(false)}/>;
 const switchButton=<section className="exercise"><h3>Training plan · Original 10 weeks</h3><button className="action" onClick={()=>{if(confirm('Switch to Power Builder 2.0? Your original progress stays saved.'))switchPlan(true)}}>Switch Training Plan · 8 weeks</button></section>;
 const done=displayedLogs.filter(completed).length;
 return <><header className="top"><div className="brand"><b className="mark">P</b><div><strong>POWER BUILDER</strong><small>PERFORMANCE HUD</small></div></div><button onClick={sync}>↻</button></header><main className="screen"><AppUpdate/><p className="eyebrow">YOUR TRAINING SPACE</p><h1>{tab==='Today'?'IN SESSION':tab==='Program'?'YOUR PROGRAM':tab==='Progress'?'GETTING STRONGER':tab==='History'?'EDIT WORKOUT HISTORY':tab==='Weekly'?'WEEKLY TRAINING COMPLETION':tab==='More'?'MORE':'Your account.'}</h1><p className="status">● {navigator.onLine?status:'Offline • saved on device'}</p>
