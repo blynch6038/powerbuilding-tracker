@@ -12,7 +12,7 @@ import React,{useEffect,useState} from 'react';
 import type {User} from '@supabase/supabase-js';
 import type{DayName,Exercise,WorkoutLog,WorkoutPatch,TabName,ExerciseSubstitution}from './types';
 import{createRoot}from'react-dom/client';
-import{supabase,db,idFor,synchronize,syncStatus,accountGeneration}from './client';
+import{supabase,db,idFor,synchronize,syncStatus,accountGeneration,isCurrentAccount}from './client';
 import{program,maxTest}from './program';
 import './style.css';
 import './selectors.css';
@@ -47,10 +47,11 @@ useEffect(()=>{
  if(!user||restoredUser!==user.id)return;
  rememberWorkoutSelection(user.id,week,day);
 },[user?.id,restoredUser,week,day]);
-useEffect(()=>{supabase.auth.getSession().then(({data})=>{setUser(data.session?.user||null);setLoading(false)});const{data:{subscription}}=supabase.auth.onAuthStateChange((event,session)=>{setUser(session?.user||null);if(event==='PASSWORD_RECOVERY'||(event==='SIGNED_IN'&&location.hash.includes('type=invite')))setPasswordSetup(true)});return()=>subscription.unsubscribe()},[]);
-async function reload(){if(!user)return;const uid=user.id,epoch=accountGeneration();try{const [savedLogs,savedChoices]=await Promise.all([db.logs.where('user_id').equals(uid).toArray(),db.substitutions.where('user_id').equals(uid).toArray()]);if(accountGeneration()!==epoch)return;setLogs(savedLogs);setSubstitutions(savedChoices)}catch(e){if(accountGeneration()===epoch)setStatus('Local storage problem: '+(e instanceof Error?e.message:'Unknown error'))}}
+useEffect(()=>{let eventSeen=false;const{data:{subscription}}=supabase.auth.onAuthStateChange((event,session)=>{eventSeen=true;setUser(session?.user||null);setLoading(false);if(event==='PASSWORD_RECOVERY'||(event==='SIGNED_IN'&&location.hash.includes('type=invite')))setPasswordSetup(true)});supabase.auth.getSession().then(({data})=>{if(!eventSeen){setUser(data.session?.user||null);setLoading(false)}});return()=>subscription.unsubscribe()},[]);
+async function reload(){if(!user)return;const uid=user.id,epoch=accountGeneration();if(!isCurrentAccount(uid,epoch))return;try{const [savedLogs,savedChoices]=await Promise.all([db.logs.where('user_id').equals(uid).toArray(),db.substitutions.where('user_id').equals(uid).toArray()]);if(!isCurrentAccount(uid,epoch))return;setLogs(savedLogs);setSubstitutions(savedChoices)}catch(e){if(isCurrentAccount(uid,epoch))setStatus('Local storage problem: '+(e instanceof Error?e.message:'Unknown error'))}}
 async function sync(){
- if(!user)return;const uid=user.id,epoch=accountGeneration(),active=()=>accountGeneration()===epoch;
+ if(!user)return;const uid=user.id,epoch=accountGeneration(),active=()=>isCurrentAccount(uid,epoch);
+ if(!active())return;
  if(!navigator.onLine){setStatus('Offline · edits saved on device');return;}
  setStatus('Syncing');
  try{
@@ -92,16 +93,22 @@ async function changeExercise(ex:Exercise,replacement:string){
  }catch(e){setStatus('Exercise choice could not be saved: '+(e instanceof Error?e.message:'Storage unavailable'))}
 }
 async function save(ex:Exercise,n:number,patch:WorkoutPatch,originalDay:DayName=workout.day,originalWeek:number=week){
-const id=idFor(user!.id,originalWeek,originalDay,ex.id,n);const old=await db.logs.get(id)||displayedLogs.find(l=>l.id===id);
+const uid=user!.id,epoch=accountGeneration(),id=idFor(uid,originalWeek,originalDay,ex.id,n);let newlyCompleted=false;
+if(!isCurrentAccount(uid,epoch))throw new Error('Account changed. Reopen workout.');
+await db.transaction('rw',db.logs,async()=>{
+const old=await db.logs.get(id);
+if(!isCurrentAccount(uid,epoch))throw new Error('Account changed. Reopen workout.');
+if(!old&&displayedLogs.some(l=>l.id===id))throw new Error('This set changed in shared history. Refresh before editing.');
 if(old?.deleted_at)throw new Error('This set was deleted in shared history');
 if(patch.skipped!==undefined&&old?.done)throw new Error('Completed sets cannot be excused or reopened');
 if(patch.skipped!==undefined&&old?.conflictRemote)throw new Error('Resolve the set conflict before changing excused status');
-const record:WorkoutLog={id,user_id:user!.id,week:originalWeek,day:originalDay,exercise_id:ex.id,set_number:n,weight:null,reps:null,rpe:null,done:false,deleted_at:null,...old,...patch,updated_at:new Date().toISOString(),dirty:1 as const};
+const record:WorkoutLog={id,user_id:uid,week:originalWeek,day:originalDay,exercise_id:ex.id,set_number:n,weight:null,reps:null,rpe:null,done:false,deleted_at:null,...old,...patch,updated_at:new Date().toISOString(),dirty:1 as const};
 if(record.done){record.skipped=false;record.completed_at=old?.done?old.completed_at??null:new Date().toISOString()}else{record.completed_at=null;if(patch.skipped===true)record.skipped=true}
 if((record.weight!==null&&(!Number.isFinite(record.weight)||record.weight<0||record.weight>3000))||(record.reps!==null&&(!Number.isInteger(record.reps)||record.reps<0||record.reps>1000))||(record.rpe!==null&&(!Number.isFinite(record.rpe)||record.rpe<1||record.rpe>10)))throw new Error('Invalid set values');
 if(record.done&&(record.weight===null||record.reps===null||record.reps<=0))throw new Error('Enter weight and actual reps before completing this set');
-await db.logs.put(record);await reload();setStatus('Saved on device • pending sync');
-if(record.done&&!old?.done){window.dispatchEvent(new Event('powerbuilder:set-completed'));navigator.vibrate?.(30)}
+await db.logs.put(record);newlyCompleted=record.done&&!old?.done;
+});if(!isCurrentAccount(uid,epoch))return;await reload();if(!isCurrentAccount(uid,epoch))return;setStatus('Saved on device • pending sync');
+if(newlyCompleted){window.dispatchEvent(new Event('powerbuilder:set-completed'));navigator.vibrate?.(30)}
 }
 async function resolveSubstitutionConflict(local:ExerciseSubstitution,useCloud:boolean){
 const remote=local.conflictRemoteChoice;if(!remote)return;
