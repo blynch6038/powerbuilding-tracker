@@ -12,7 +12,7 @@ import React,{useEffect,useState} from 'react';
 import type {User} from '@supabase/supabase-js';
 import type{DayName,Exercise,WorkoutLog,WorkoutPatch,TabName,ExerciseSubstitution}from './types';
 import{createRoot}from'react-dom/client';
-import{supabase,db,idFor,synchronize,syncStatus,accountGeneration,isCurrentAccount}from './client';
+import{supabase,db,idFor,synchronize,syncStatus,accountGeneration,isCurrentAccount,resolveReviewedSet,resolveReviewedChoice}from './client';
 import{program,maxTest}from './program';
 import './style.css';
 import './selectors.css';
@@ -111,16 +111,14 @@ await db.logs.put(record);newlyCompleted=record.done&&!old?.done;
 if(newlyCompleted){window.dispatchEvent(new Event('powerbuilder:set-completed'));navigator.vibrate?.(30)}
 }
 async function resolveSubstitutionConflict(local:ExerciseSubstitution,useCloud:boolean){
-const remote=local.conflictRemoteChoice;if(!remote)return;
-if(useCloud){await db.substitutions.put({...remote,dirty:0,conflictRemoteChoice:undefined})}
-else{await db.substitutions.put({...local,version:remote.version,conflictRemoteChoice:undefined,updated_at:new Date().toISOString(),dirty:1})}
-await reload();setStatus(useCloud?'Exercise choice conflict resolved using cloud':'Device exercise choice queued against the reviewed cloud version');if(!useCloud)await sync();
+ if(!user)return;const uid=user.id,epoch=accountGeneration();
+ try{await resolveReviewedChoice(uid,local,useCloud);await reload();if(!isCurrentAccount(uid,epoch))return;setStatus(useCloud?'Exercise choice conflict resolved using cloud':'Device choice queued against reviewed cloud version');if(!useCloud)await sync()}
+ catch(e){await reload();if(isCurrentAccount(uid,epoch))setStatus(e instanceof Error?e.message:'Conflict changed. Review again.')}
 }
 async function resolveSetConflict(local:WorkoutLog,useCloud:boolean){
-const remote=local.conflictRemote;if(!remote)return;
-if(useCloud){await db.logs.put({...remote,dirty:0,conflictRemote:undefined})}
-else{await db.logs.put({...local,version:remote.version,conflictRemote:undefined,restore_deleted:!!remote.deleted_at,updated_at:new Date().toISOString(),dirty:1})}
-await reload();setStatus(useCloud?'Conflict resolved using the cloud version':'Local version queued against the reviewed cloud version');if(!useCloud)await sync();
+ if(!user)return;const uid=user.id,epoch=accountGeneration();
+ try{await resolveReviewedSet(uid,local,useCloud);await reload();if(!isCurrentAccount(uid,epoch))return;setStatus(useCloud?'Conflict resolved using the cloud version':'Local version queued against the reviewed cloud version');if(!useCloud)await sync()}
+ catch(e){await reload();if(isCurrentAccount(uid,epoch))setStatus(e instanceof Error?e.message:'Conflict changed. Review again.')}
 }
 async function signIn(e:React.FormEvent<HTMLFormElement>){e.preventDefault();setError('');const {error}=await supabase.auth.signInWithPassword({email,password});if(error)setError(error.message)}
 async function requestPasswordLink(e:React.FormEvent<HTMLFormElement>){e.preventDefault();setError('');setResetBusy(true);try{const {error:resetError}=await supabase.auth.resetPasswordForEmail(email.trim(),{redirectTo:new URL('/',window.location.origin).toString()});if(resetError)throw resetError;setResetSent(true)}catch(e){setError(e instanceof Error?e.message:'Could not send password email')}finally{setResetBusy(false)}}
