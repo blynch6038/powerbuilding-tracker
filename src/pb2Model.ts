@@ -32,8 +32,21 @@ export function receive(local:CachedWorkout|undefined,row:PlanRow):CachedWorkout
  if(uuid(local.base)!==revision)return {...local,conflict:row};
  return local;
 }
-export function acknowledge(local:CachedWorkout,revision:string):CachedWorkout{
+// UUIDs are not ordered. A response may be applied only if the cached base and
+// conflict still match the snapshot captured before its request.
+export function samePullBase(current:CachedWorkout|undefined,observed:CachedWorkout|undefined){
+ return uuid(current?.base)===uuid(observed?.base)&&uuid(current?.conflict?.revision)===uuid(observed?.conflict?.revision);
+}
+export function receiveIfCurrent(local:CachedWorkout|undefined,row:PlanRow,observed:CachedWorkout|undefined){
+ return samePullBase(local,observed)?receive(local,row):local;
+}
+export function acknowledge(local:CachedWorkout,revision:string,expectedBase?:string):CachedWorkout{
+ if(local.conflict||uuid(local.base)!==uuid(expectedBase))return local;
  return {...local,base:uuid(revision),dirty:uuid(local.dirty)===uuid(revision)?undefined:local.dirty};
+}
+export function resolveReviewed(local:CachedWorkout,review:CachedWorkout,useCloud:boolean):CachedWorkout{
+ if(!local.conflict||!review.conflict||local.user_id!==review.user_id||local.day_id!==review.day_id||!samePullBase(local,review)||uuid(local.dirty)!==uuid(review.dirty)||JSON.stringify(local.payload)!==JSON.stringify(review.payload)||JSON.stringify(local.conflict.payload)!==JSON.stringify(review.conflict.payload))throw new Error('Workout conflict changed. Review both versions again.');
+ return resolve(local,useCloud);
 }
 export function resolve(local:CachedWorkout,useCloud:boolean):CachedWorkout{
  if(!local.conflict)return local;
