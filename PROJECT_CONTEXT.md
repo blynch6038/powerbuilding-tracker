@@ -1,16 +1,16 @@
 # Power Builder — original iOS and web development context
 
-**Baseline:** 2026-12-31 (America/New_York) · **Application version:** 1.1.0  
-**Status:** Repository and historical CI baseline; authenticated device acceptance remains open.
+**Baseline:** 2027-01-01 (America/New_York) · **Application version:** 1.1.0  
+**Status:** Phase 1 released; automated/read-only acceptance passed within tested scope. Authenticated device acceptance remains open. Phase 2 source audit complete; remediation not authorized. See [Phase 1 acceptance and Phase 2 audit](PHASE_2_SYNC_AUDIT.md).
 
 ## 1. Scope and authority
 
 This is the shared handoff document for ChatGPT, Codex and developers of the **original** Power Builder applications only. Power Builder Custom development is paused. Do not inspect, change, deploy or migrate the Custom applications as part of original-app work. This document contains no account data, secrets or personal workout history.
 
-| Platform | Repository | Main baseline (before this document) |
+| Platform | Repository | Released main baseline |
 | --- | --- | --- |
-| Web | [powerbuilding-tracker](https://github.com/blynch6038/powerbuilding-tracker) | `12b54f48cd3936eb7acb775cc9bb3d896b7787ed` |
-| iOS | [PowerBuilder-iOS](https://github.com/blynch6038/PowerBuilder-iOS) | `744cda1789c0d1039e3ad83679dfe65652e6c816` |
+| Web | [powerbuilding-tracker](https://github.com/blynch6038/powerbuilding-tracker) | `5807059791a331db9edbb20075160d71c732f582` |
+| iOS | [PowerBuilder-iOS](https://github.com/blynch6038/PowerBuilder-iOS) | `4757186776a2f7ff3f8810807bfa2a9c5d5a157b` |
 
 These were the latest main commits returned by GitHub during the baseline review. Both repositories use `main`. The production web origin is https://power.lynchnetwork.com. The native app uses Xcode Cloud/TestFlight. Keep the two original apps synchronized; do not assume an iOS change automatically reaches web or vice versa.
 
@@ -38,7 +38,7 @@ Source code and current migrations govern actual behavior. User-approved require
 - Web `src/EightWeekPlan.json`; iOS `PowerBuilder/EightWeekPlan.json`. On the baseline, both parsed JSON trees compare equal (different raw blob hashes but zero semantic field differences), eight weeks, 40 unique workout slots, five per week.
 - Monday Upper Body A; Tuesday Lower Body A + Forearms; Wednesday Upper Body B; Thursday Lower Body B; Friday rest; Saturday Cardio & Abs; Sunday yoga. Week 5 is a deload. Use the bundled JSON for exact exercises, alternatives, sets, reps, rest, load, distance and duration. Keep unilateral movements counted as one set covering both sides.
 - Approved baseline movements include high-rep dumbbell curls, single-arm reverse-grip cable pushdowns, landmine rotational press, incline dumbbell triceps extensions and suitcase carries. Preserve the short Monday and longer Saturday structure. Do not hand-edit prescriptions independently between clients.
-- Distinct recommendation engines: web `src/pb2Model.ts` and native `PlanLoad` in `PowerBuilder/Models.swift`. First-session estimates can use comparable completed ten-week history from the same account, matching movement and unit; adjust for reps/RPE and round down to available increments. Later weeks use matching movement on the same weekday in a finished prior eight-week workout, excluding Week 5. Week 5 is manual at target RPE 6. Missing RPE/reps cause a conservative repeat; low reps or RPE 10 prompt review of a lower load. Qualifying barbell/dumbbell progress uses 5 lb; other/special wrist guidance asks for smallest available controlled increase. Confirm exact rules in code before changing; do not assume legacy and 2.0 algorithms are identical.
+- Distinct recommendation engines: web `src/pb2Model.ts` and native `PlanLoad` in `PowerBuilder/Models.swift`. First-session estimates can use comparable completed ten-week history from the same account, matching movement and unit; adjust for reps/RPE and round down to available increments. Later weeks use the latest comparable completed working-set evidence on the same weekday, including partial/excused sessions for safety; only qualifying fully finished sessions can increase load. Week 5 is manual at target RPE 6; normal deload does not replace the working baseline, but high effort/short distance or failed targets must be considered for safety. Training gaps and incomplete/excused sessions hold load where safe; missing RPE/reps cause a conservative repeat; low reps or RPE 10 prompt review of a lower load. Qualifying barbell/dumbbell progress uses 5 lb; other/special wrist guidance asks for smallest available controlled increase. Confirm exact rules in code before changing; do not assume legacy and 2.0 algorithms are identical.
 - Eight-week workouts support exercise variation before any set entry, set logging, exercise ordering, notes, actual load/reps/duration/distance/RPE, partial completion and separate history/progress. Finishing locks a workout after confirmation. Current code is not a general-purpose plan builder or unlimited importer.
 
 ## 4. UI, recovery and parity requirements
@@ -57,17 +57,17 @@ User-approved workflow: logging should remain the primary action. Excusing sets/
 
 December 23 native UI change moved Excuse set to the set-header ellipsis, away from Log Set, with explicit confirmation/cancel. Preserve that safety pattern on both clients. Weekly completion is its own screen under More, not a large block in the active workout. Use the established orange theme and compact one-tap RPE controls; no unrelated redesign. Keep Settings under More and weekly adherence in Progress.
 
-**Observed gap:** Eight-week web Finish workout requires at least one completed set; a completely excused travel/recovery day therefore needs explicit design and acceptance testing rather than marking it finished by inventing a result. Current weekly denominator subtracts excused sets. Verify iOS behavior, whole-day/multi-day handling, and that skipped/partially completed sessions cannot inadvertently increase recommendations. The earlier ten-week hold-after-break behavior is a requirement, not evidence that 2.0 already implements it fully.
+**Observed gap:** Both eight-week iOS and web Finish workout require at least one completed set; a completely excused travel/recovery day therefore needs explicit design and acceptance testing rather than marking it finished by inventing a result. Current weekly denominator subtracts excused sets. Phase 1 shared recovery tests cover conservative guidance after skipped/partial sessions and breaks; whole-day/multi-day lifecycle and real-device acceptance remain open.
 
 ## 5. Release and evidence baseline (read-only review)
 
 | Artifact | Evidence / status |
 | --- | --- |
-| Original web 1.1.0 | [PR #27](https://github.com/blynch6038/powerbuilding-tracker/pull/27), merged Dec 24 at 9:30 PM EST; web validation, migration validation and GitHub Pages deployment on the baseline commit completed successfully (recorded Actions results). |
-| Original iOS 1.1.0 | [PR #22](https://github.com/blynch6038/PowerBuilder-iOS/pull/22), merged Dec 24 at 9:18 PM EST; Validate iOS push workflows and Xcode Cloud combined commit status reported success. Build 39 was reported in the Dec 25 review; current TestFlight distribution/install not independently checked. |
-| Program JSON parity | Both main-branch JSON objects compared recursively; no semantic differences. |
-| Database contract | Migration and test history reviewed; production database not queried during this baseline. |
-| Live application acceptance | No authenticated device/browser work was performed during this review. Latest GitHub CI success is not proof of live cross-device functionality. |
+| Original web 1.1.0 | [PR #29](https://github.com/blynch6038/powerbuilding-tracker/pull/29), Phase 1 released Dec 31; [web validation](https://github.com/blynch6038/powerbuilding-tracker/actions/runs/53052907662), [migration replay](https://github.com/blynch6038/powerbuilding-tracker/actions/runs/53052907648) and [Pages](https://github.com/blynch6038/powerbuilding-tracker/actions/runs/53052907651) passed on released main. |
+| Original iOS 1.1.0 | [PR #24](https://github.com/blynch6038/PowerBuilder-iOS/pull/24), Phase 1 released Dec 31; [native contracts/parity/simulator CI](https://github.com/blynch6038/PowerBuilder-iOS/actions/runs/53052916935) and Xcode Cloud combined status succeeded. Build 41 previously reported available in TestFlight; no new App Store Connect or installed-device check. |
+| Program / recovery fixture parity | Both main-branch plan JSON objects compared recursively (40 workouts, no semantic differences); 29 shared recovery fixture arrays equal. Targeted released web PB2 suite rerun locally, passed; iOS CI reported 7,514 legacy parity scenarios and simulator success. |
+| Database contract | Source and disposable CI replay reviewed; live database not queried. See Phase 2 audit for shared schema/RLS/revision validation gaps. |
+| Live application acceptance | Pending. No user records or authenticated device/browser edits performed. CI and model validation are not proof of real cross-device operation. |
 
 The web main deployment workflow triggers on pushes to main (and manual dispatch), builds with Node 24 / pnpm 10.15.1 frozen dependencies, and publishes to GitHub Pages. Native main is tied to the existing Xcode Cloud release workflow. Use documentation branches and draft PRs; do not merge or trigger production releases without authorization.
 
@@ -75,7 +75,7 @@ The web main deployment workflow triggers on pushes to main (and manual dispatch
 
 - [Web PR #18](https://github.com/blynch6038/powerbuilding-tracker/pull/18) and [iOS PR #13](https://github.com/blynch6038/PowerBuilder-iOS/pull/13): older parallel recommendation hardening / account-isolation drafts, open and reported not mergeable at baseline. They predate 1.1.0; validation was explicitly deferred in their descriptions. Audit against main before deciding whether to close, rebase or selectively reimplement. Never merge stale drafts blindly.
 - [Web PR #1](https://github.com/blynch6038/powerbuilding-tracker/pull/1): old open draft for backend documentation/test dependency; reported not mergeable. Review whether superseded; do not revive blindly.
-- The latest main CI checks queried returned success, not a current failed build. Historical Git failures and actual TestFlight availability still require checking if reported again.
+- The exact released main CI checks queried returned success, not a current failed build. Historical Git failures and actual TestFlight availability still require checking if reported again.
 - Eight-week recovery day skip, independent weekly browsing, account isolation, and recommendation behavior following excused or incomplete workouts require targeted regression and authenticated device acceptance. Broader exercise catalog expansion is not in this baseline; existing choices should remain safe and stable.
 - No changes to application code, release workflow, database or production were made to establish this baseline.
 
@@ -92,9 +92,12 @@ The web main deployment workflow triggers on pushes to main (and manual dispatch
 
 ## 7. Next development priorities
 
-1. Validate original iOS/web release and cross-device behavior with a disposable account (no production data changes).
-2. Resolve eight-week recovery/adherence gaps: whole-day and same-week multi-day excusing, safe confirmation, no progression penalty, accurate progress, and reopen where appropriate. Regression-check the legacy plan.
-3. Reconcile stale hardening drafts with main and verify recommendation/account isolation across both plans before approving any merge.
-4. Maintain mirrored UI and training contracts, one-tap RPE, independent weekly training completion and safe logging; only implement new feature changes after explicit approval.
+Phase 1 automated/read-only acceptance is complete within scope; physical device and authenticated isolated-backend acceptance remain pending. See [Phase 1 acceptance and Phase 2 synchronization/data integrity audit](PHASE_2_SYNC_AUDIT.md) for frozen evidence, findings S01–S10, severity, remediation and test gates.
+
+1. Complete remaining isolated-account/device acceptance with explicit authorization; do not modify personal production history for testing.
+2. Phase 2A: per-account sync fencing, version ACK/retry behavior, independent failures, authoritative pulls and accurate pending/conflict status.
+3. Phase 2B: shared PB2 payload validation, migration inventory and RLS/revision compatibility verification using disposable infrastructure. No production SQL without separate approval.
+4. Phase 2C: explicit excused-day state and reopen, complete conflict review/backup, weekly and RPE UX parity. Preserve both plans' actual history and recommendation protections.
+5. Retain older PRs unchanged. Power Builder Custom remains paused. Begin application implementation only after owner approval; use paired isolated branches and a separate release decision.
 
 This baseline is a living technical handoff, not a release authorization or certification of live behavior.
