@@ -1,6 +1,6 @@
-import {db,syncLease,accountGeneration} from './client';
+import {db,syncLease,accountGeneration,isCurrentAccount} from './client';
 import rawPlan from './EightWeekPlan.json';
-import {acknowledge,makeRecord,receive,resolve,validateRow,type Plan,type PlanDay,type Record2,type PlanRow} from './pb2Model';
+import {acknowledge,makeRecord,receiveIfCurrent,resolveReviewed,validateRow,type Plan,type PlanDay,type Record2,type PlanRow,type CachedWorkout} from './pb2Model';
 export const plan:Plan=rawPlan;
 export const days=plan.weeks.flatMap(w=>w.workouts);
 const running=new Map<string,Promise<void>>();
@@ -15,10 +15,12 @@ export async function editWorkout(user:string,day:PlanDay,edit:(r:Record2)=>void
   await db.pb2.put({...old,user_id:user,day_id:day.id,payload,dirty:crypto.randomUUID()});
  });
 }
-export async function resolveWorkout(user:string,day:string,useCloud:boolean){
- await db.transaction('rw',db.pb2,async()=>{const old=await db.pb2.get(key(user,day));if(old?.conflict)await db.pb2.put(resolve(old,useCloud));});
+export async function resolveWorkout(user:string,review:CachedWorkout,useCloud:boolean){
+ const epoch=accountGeneration();if(!isCurrentAccount(user,epoch)||review.user_id!==user)throw new Error('Account changed. Reopen workout.');
+ await db.transaction('rw',db.pb2,async()=>{const old=await db.pb2.get(key(user,review.day_id));if(!isCurrentAccount(user,epoch)||!old)throw new Error('Workout conflict changed. Review again.');await db.pb2.put(resolveReviewed(old,review,useCloud));});
 }
 async function pull(user:string,lease:Lease){
+ const observed=new Map((await db.pb2.where('user_id').equals(user).toArray()).map(row=>[row.day_id,row]));
  await lease.check();
  const {data,error}=await lease.client.from('pb2_workouts').select('*').eq('user_id',user).order('day_id');
  await lease.check();
@@ -26,7 +28,7 @@ async function pull(user:string,lease:Lease){
  const rows=(data??[]) as PlanRow[];
  for(const row of rows){const day=days.find(d=>d.id===row.day_id);if(!day)throw new Error('Unknown workout ID; local workouts preserved.');validateRow(row,user,day);}
  await db.transaction('rw',db.pb2,async()=>{
-  for(const row of rows){const local=await db.pb2.get(key(user,row.day_id));lease.current();await db.pb2.put(receive(local,row));}lease.current();
+  for(const row of rows){const local=await db.pb2.get(key(user,row.day_id));lease.current();const merged=receiveIfCurrent(local,row,observed.get(row.day_id));if(merged)await db.pb2.put(merged);}lease.current();
  });
 }
 async function run(user:string){
@@ -54,7 +56,7 @@ async function run(user:string){
    }
    await db.transaction('rw',db.pb2,async()=>{
     const latest=await db.pb2.get(key(user,local.day_id));lease.current();
-    if(latest)await db.pb2.put(acknowledge(latest,row.revision));
+    if(latest)await db.pb2.put(acknowledge(latest,row.revision,local.base));
    });
   }catch{await lease.check();failed++;}
  }
