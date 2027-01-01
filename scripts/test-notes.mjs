@@ -3,11 +3,31 @@ import Dexie from 'dexie';
 import assert from 'node:assert/strict';
 import {build} from 'esbuild';
 // Exercise actual Dexie schema and synchronizer, replacing only remote HTTP with an account-filtered fixture.
-let fail=false,failHistory=false,failSetSync=true;const remote=new Map(),remoteLogs=new Map();
-globalThis.__notesTestClient={from(table){let user;return {select(){return this},eq(_,id){user=id;return this},order(){return this},async range(){if(failHistory&&table==='set_logs')return {error:Error('History pull failed')};if(fail&&table==='exercise_notes')return {error:Error('offline')};return {data:table==='exercise_notes'?[...remote.values()].filter(n=>n.user_id===user):table==='set_logs'?[...remoteLogs.values()].filter(r=>r.user_id===user):[]}},async upsert(row){if(fail)return {error:Error('offline')};if(!remote.has(row.id))remote.set(row.id,row);return {error:null}}}},rpc(){if(failSetSync)return Promise.resolve({data:null,error:Error('offline')});return Promise.resolve({data:'conflict',error:null})}};
+let fail=false,failHistory=false,failSetSync=true,activeUser='alice';
+const remote=new Map(),remoteLogs=new Map(),remoteChoices=new Map();
+const listeners=new Set();
+function switchUser(user){activeUser=user;for(const listener of listeners)listener(user?'SIGNED_IN':'SIGNED_OUT',user?{user:{id:user},access_token:user}:null);}
+let readHook, rpcHook;
+const auth={getSession:async()=>({data:{session:activeUser?{user:{id:activeUser},access_token:activeUser}:null},error:null}),onAuthStateChange(fn){listeners.add(fn);fn('INITIAL_SESSION',activeUser?{user:{id:activeUser},access_token:activeUser}:null);return {data:{subscription:{unsubscribe(){listeners.delete(fn)}}}}}};
+const tableMap=table=>table==='exercise_notes'?remote:table==='set_logs'?remoteLogs:remoteChoices;
+globalThis.__notesTestClient=(options)=>({auth,
+ from(table){let user,id,cursor,limit=500;const map=tableMap(table);return {
+  select(){return this},eq(column,value){if(column==='user_id')user=value;else if(column==='id')id=value;return this},order(){return this},limit(value){limit=value;return this},gt(column,value){assert.equal(column,'id');cursor=value;return this},
+  then(resolve,reject){return (async()=>{
+   if(options?.accessToken)assert.equal(await options.accessToken(),user);
+   if(failHistory&&table==='set_logs')return {error:Error('History pull failed')};
+   if(fail&&table==='exercise_notes')return {error:Error('offline')};
+   const rows=[...map.values()].filter(r=>r.user_id===user&&(id===undefined||r.id===id)&&(cursor===undefined||r.id>cursor)).sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0).slice(0,limit);
+   if(readHook)await readHook({table,user,id,cursor,rows});
+   return {data:rows};
+  })().then(resolve,reject)},
+  async upsert(row){if(options?.accessToken)assert.equal(await options.accessToken(),row.user_id);if(fail)return {error:Error('offline')};if(!map.has(row.id))map.set(row.id,row);return {error:null}}
+ }},
+ async rpc(name,payload){if(options?.accessToken)assert.equal(await options.accessToken(),activeUser);if(rpcHook)return rpcHook(name,payload);if(failSetSync)return {data:null,error:Error('offline')};return {data:'conflict',error:null};}
+});
 Object.defineProperty(globalThis,'navigator',{value:{onLine:true},configurable:true});
-const built=await build({entryPoints:['src/client.ts'],bundle:true,platform:'node',format:'esm',write:false,plugins:[{name:'mock-transport',setup(b){b.onResolve({filter:/^@supabase\/supabase-js$/},()=>({path:'mock',namespace:'fixture'}));b.onLoad({filter:/.*/,namespace:'fixture'},()=>({contents:'export const createClient=()=>globalThis.__notesTestClient;'}))}}]});
-const {db,synchronize}=await import('data:text/javascript;base64,'+Buffer.from(built.outputFiles[0].text).toString('base64'));
+const built=await build({entryPoints:['src/client.ts'],bundle:true,platform:'node',format:'esm',write:false,plugins:[{name:'mock-transport',setup(b){b.onResolve({filter:/^@supabase\/supabase-js$/},()=>({path:'mock',namespace:'fixture'}));b.onLoad({filter:/.*/,namespace:'fixture'},()=>({contents:'export const createClient=(_url,_key,opts)=>globalThis.__notesTestClient(opts);'}))}}]});
+const {db,synchronize,syncStatus}=await import('data:text/javascript;base64,'+Buffer.from(built.outputFiles[0].text).toString('base64'));
 await db.delete();
 const legacy=new Dexie('powerbuilding-workouts-v1');legacy.version(2).stores({logs:'id,user_id,dirty,[user_id+week+day]',substitutions:'id,user_id,dirty'});await legacy.open();
 await legacy.table('logs').put({id:'preserved-set',user_id:'history-owner',week:1,day:'Monday',dirty:0,weight:155});legacy.close();
@@ -40,6 +60,33 @@ failSetSync=false;
 await synchronize(uid);
 const preservedEdit=await db.logs.get(pendingEdit.id);
 assert.equal(preservedEdit.weight,155);assert.equal(preservedEdit.done,true);assert.equal(preservedEdit.dirty,1);
+// Switch accounts mid-response: reject stale results without pruning clean history.
+await db.logs.put({id:'account-switch-clean',user_id:uid,dirty:0,weight:123});
+readHook=async({table})=>{if(table==='set_logs'){readHook=undefined;switchUser('bob');}};
+await assert.rejects(synchronize(uid),/Account changed/);
+assert.equal((await db.logs.get('account-switch-clean')).weight,123);
+switchUser(uid);
+// Keyset pagination must not skip a row when an earlier row disappears between pages.
+for(let n=0;n<501;n++){const id='page-'+String(n).padStart(4,'0');remoteLogs.set(id,{id,user_id:uid,dirty:0,weight:n,version:1,updated_at:'2027-01-01'});}
+readHook=async({table,cursor,rows})=>{if(table==='set_logs'&&cursor===undefined&&rows.length===500){remoteLogs.delete('page-0000');readHook=undefined;}};
+await synchronize(uid);
+assert.equal((await db.logs.get('page-0500')).weight,500);
+// ACK of an older edit must advance its base version but retain the newer edit and values.
+const race={...pendingEdit,id:'ack-race',weight:155,version:1,updated_at:'same-ms',deleted_at:null};
+remoteLogs.set(race.id,{...race,dirty:0});await db.logs.put(race);
+let release,started;const entered=new Promise(r=>started=r),gate=new Promise(r=>release=r);
+rpcHook=async(name,p)=>{if(p.p_id!==race.id)return {data:'conflict',error:null};assert.equal(p.p_expected_version,1);started();await gate;remoteLogs.set(race.id,{...race,dirty:0,version:2});return {data:'ok',error:null};};
+const inflight=synchronize(uid);await entered;await db.logs.put({...race,weight:160});release();await inflight;
+let latest=await db.logs.get(race.id);assert.equal(latest.version,2);assert.equal(latest.dirty,1);assert.equal(latest.weight,160);
+rpcHook=async(name,p)=>{if(p.p_id!==race.id)return {data:'conflict',error:null};assert.equal(p.p_expected_version,2);remoteLogs.set(race.id,{...latest,dirty:0,version:3});return {data:'ok',error:null};};
+await synchronize(uid);latest=await db.logs.get(race.id);assert.equal(latest.version,3);assert.equal(latest.dirty,0);assert.equal(latest.weight,160);
+// A failed set upload must not stall a separate append-only note.
+let independent={...race,id:'retry-set',dirty:1,version:undefined};await db.logs.put(independent);
+const independentNote={...row,id:crypto.randomUUID(),body:'Independent note',dirty:1};await db.notes.put(independentNote);
+rpcHook=async()=>({error:Error('simulated failure')});
+await assert.rejects(synchronize(uid));assert.equal((await db.logs.get(independent.id)).dirty,1);assert.equal((await db.notes.get(independentNote.id)).dirty,0);
+const summary=await syncStatus(uid);assert(summary.pending>=1&&summary.conflicts>=1);
+console.log('Phase 2A tests passed: stale account fencing, keyset pagination, newer-edit ACK, independent failure, pending/conflict counts.');
 await db.delete();
 console.log('Sync tests passed: note durability/account scoping and tombstone conflict preservation.');
 
