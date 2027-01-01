@@ -27,7 +27,7 @@ globalThis.__notesTestClient=(options)=>({auth,
 });
 Object.defineProperty(globalThis,'navigator',{value:{onLine:true},configurable:true});
 const built=await build({entryPoints:['src/client.ts'],bundle:true,platform:'node',format:'esm',write:false,plugins:[{name:'mock-transport',setup(b){b.onResolve({filter:/^@supabase\/supabase-js$/},()=>({path:'mock',namespace:'fixture'}));b.onLoad({filter:/.*/,namespace:'fixture'},()=>({contents:'export const createClient=(_url,_key,opts)=>globalThis.__notesTestClient(opts);'}))}}]});
-const {db,synchronize,syncStatus}=await import('data:text/javascript;base64,'+Buffer.from(built.outputFiles[0].text).toString('base64'));
+const {db,synchronize,syncStatus,resolveReviewedSet,resolveReviewedChoice}=await import('data:text/javascript;base64,'+Buffer.from(built.outputFiles[0].text).toString('base64'));
 await db.delete();
 const legacy=new Dexie('powerbuilding-workouts-v1');legacy.version(2).stores({logs:'id,user_id,dirty,[user_id+week+day]',substitutions:'id,user_id,dirty'});await legacy.open();
 await legacy.table('logs').put({id:'preserved-set',user_id:'history-owner',week:1,day:'Monday',dirty:0,weight:155});legacy.close();
@@ -87,6 +87,30 @@ rpcHook=async()=>({error:Error('simulated failure')});
 await assert.rejects(synchronize(uid));assert.equal((await db.logs.get(independent.id)).dirty,1);assert.equal((await db.notes.get(independentNote.id)).dirty,0);
 const summary=await syncStatus(uid);assert(summary.pending>=1&&summary.conflicts>=1);
 console.log('Phase 2A tests passed: stale account fencing, keyset pagination, newer-edit ACK, independent failure, pending/conflict counts.');
+// A late v4 response must not overwrite v5 cached by another tab.
+await db.logs.delete(independent.id);
+const oldSet={...race,id:'stale-pull',version:4,dirty:0,weight:155,updated_at:'2026-12-30'};
+const newSet={...oldSet,version:5,weight:160,updated_at:'2026-12-31'};
+remoteLogs.set(oldSet.id,oldSet);await db.logs.put(newSet);await synchronize(uid);
+assert.equal((await db.logs.get(oldSet.id)).version,5);assert.equal((await db.logs.get(oldSet.id)).weight,160);
+// RPE-only edits must be kept, and stale review must not discard the newer conflict.
+const effort={...race,id:'rpe-only',weight:null,reps:null,rpe:9,done:false,version:undefined,completed_at:null,dirty:1};
+const cloudEffort={...race,id:effort.id,version:2,dirty:0,rpe:7};
+remoteLogs.set(effort.id,cloudEffort);await db.logs.put(effort);await synchronize(uid);
+let review=await db.logs.get(effort.id);assert.equal(review.rpe,9);assert.equal(review.dirty,1);assert.equal(review.conflictRemote.version,2);
+remoteLogs.set(effort.id,{...cloudEffort,version:3,rpe:8});await synchronize(uid);
+await assert.rejects(resolveReviewedSet(uid,review,true),/changed/);
+let latestReview=await db.logs.get(effort.id);assert.equal(latestReview.rpe,9);assert.equal(latestReview.conflictRemote.version,3);
+await resolveReviewedSet(uid,latestReview,true);assert.equal((await db.logs.get(effort.id)).rpe,8);
+// Exercise choice review also requires the exact local/cloud versions.
+const sub={id:'choice-review',user_id:uid,week:1,day:'Monday',exercise_id:'bench',replacement:'A',updated_at:'2027-01-01',version:1,dirty:1};
+remoteChoices.set(sub.id,{...sub,replacement:'B',version:2,dirty:0});await db.substitutions.put(sub);await synchronize(uid);
+const cReview=await db.substitutions.get(sub.id);
+remoteChoices.set(sub.id,{...sub,replacement:'C',version:3,dirty:0});await synchronize(uid);
+await assert.rejects(resolveReviewedChoice(uid,cReview,false),/changed/);
+await resolveReviewedChoice(uid,await db.substitutions.get(sub.id),true);
+assert.equal((await db.substitutions.get(sub.id)).replacement,'C');
+console.log('Phase 2A hardening passed: stale numeric versions, RPE-only edits, exact reviewed conflicts.');
 await db.delete();
 console.log('Sync tests passed: note durability/account scoping and tombstone conflict preservation.');
 
