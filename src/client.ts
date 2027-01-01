@@ -22,6 +22,7 @@ type LegacyTable='set_logs'|'exercise_substitutions'|'exercise_notes';
 let observedAccount:string|null|undefined;
 let generation=0;
 export function accountGeneration(){return generation;}
+export function isCurrentAccount(user:string,epoch:number){return observedAccount===user&&generation===epoch;}
 function observeAccount(user:string|null){
  if(observedAccount!==user){observedAccount=user;generation++;}
 }
@@ -194,7 +195,7 @@ export async function synchronize(userId:string,onRemoteLogs?:(rows:WorkoutLog[]
  let work=running.get(key);
  if(!work){work=runSync(userId).finally(()=>running.delete(key));running.set(key,work);}
  const rows=await work;
- if(generation===epoch&&observedAccount===userId)onRemoteLogs?.(rows);
+ if(isCurrentAccount(userId,epoch))onRemoteLogs?.(rows);
 }
 export async function syncStatus(user:string){
  const [logs,choices,notes,pb2]=await Promise.all([db.logs.where('user_id').equals(user).toArray(),db.substitutions.where('user_id').equals(user).toArray(),db.notes.where('user_id').equals(user).toArray(),db.pb2.where('user_id').equals(user).toArray()]);
