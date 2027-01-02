@@ -1,18 +1,18 @@
 # Power Builder — original iOS and web development context
 
 **Baseline:** 2027-01-01 (America/New_York) · **Application version:** 1.1.0  
-**Status:** Phase 1 released; automated/read-only acceptance passed within tested scope. Authenticated device acceptance remains open. Phase 2 source audit complete; remediation not authorized. See [Phase 1 acceptance and Phase 2 audit](PHASE_2_SYNC_AUDIT.md).
+**Status:** Phase 1 released; Phase 2A implementation and hardening merged with owner approval and all branch checks passing. Main release verification and authenticated device acceptance remain open. Phase 2B/2C not approved or implemented. See [Phase 1 acceptance and Phase 2 audit](PHASE_2_SYNC_AUDIT.md).
 
 ## 1. Scope and authority
 
 This is the shared handoff document for ChatGPT, Codex and developers of the **original** Power Builder applications only. Power Builder Custom development is paused. Do not inspect, change, deploy or migrate the Custom applications as part of original-app work. This document contains no account data, secrets or personal workout history.
 
-| Platform | Repository | Released main baseline |
+| Platform | Repository | Phase 2A application merge baseline |
 | --- | --- | --- |
-| Web | [powerbuilding-tracker](https://github.com/blynch6038/powerbuilding-tracker) | `5807059791a331db9edbb20075160d71c732f582` |
-| iOS | [PowerBuilder-iOS](https://github.com/blynch6038/PowerBuilder-iOS) | `4757186776a2f7ff3f8810807bfa2a9c5d5a157b` |
+| Web | [powerbuilding-tracker](https://github.com/blynch6038/powerbuilding-tracker) | `f68a287b1ffdc3c5b9f3aabe85d25ae1b3e20248` |
+| iOS | [PowerBuilder-iOS](https://github.com/blynch6038/PowerBuilder-iOS) | `b7da4f23d3f71839dd5998e2c5f368a0f8b66490` |
 
-These were the latest main commits returned by GitHub during the baseline review. Both repositories use `main`. The production web origin is https://power.lynchnetwork.com. The native app uses Xcode Cloud/TestFlight. Keep the two original apps synchronized; do not assume an iOS change automatically reaches web or vice versa.
+These immutable commits are the Phase 2A application merges; subsequent documentation-only commits may advance main without changing application behavior. Both repositories use `main`. The production web origin is https://power.lynchnetwork.com. The native app uses Xcode Cloud/TestFlight. Keep the two original apps synchronized; do not assume an iOS change automatically reaches web or vice versa.
 
 Source code and current migrations govern actual behavior. User-approved requirements govern intended behavior. When they differ, document the discrepancy and agree on a fix; do not silently change an existing rule. This document supersedes stale release assumptions in older README/changelog entries, not their historical records.
 
@@ -79,6 +79,13 @@ The web main deployment workflow triggers on pushes to main (and manual dispatch
 - Eight-week recovery day skip, independent weekly browsing, account isolation, and recommendation behavior following excused or incomplete workouts require targeted regression and authenticated device acceptance. Broader exercise catalog expansion is not in this baseline; existing choices should remain safe and stable.
 - No changes to application code, release workflow, database or production were made to establish this baseline.
 
+### Phase 2A — synchronization reliability (owner-approved merge)
+
+- iOS [PR #26](https://github.com/blynch6038/PowerBuilder-iOS/pull/26), web [PR #31](https://github.com/blynch6038/powerbuilding-tracker/pull/31) merged. Exact reviewed branch heads: iOS `5048e9e64d70c7366b5995eea57b3b1c20b1ab26`, web `4594725a8c4e9ce3f271e7a0e6911b5e056bdbc4`.
+- Final branch push and PR validation all passed: [iOS](https://github.com/blynch6038/PowerBuilder-iOS/actions/runs/53218082919), [web](https://github.com/blynch6038/powerbuilding-tracker/actions/runs/53218088062), [disposable migration replay](https://github.com/blynch6038/powerbuilding-tracker/actions/runs/53218088048). 7,514 legacy parity scenarios, 29 shared recovery scenarios and new stale-response/RPE/conflict review tests passed.
+- Account-fenced synchronization, keyset paging, direct confirmation of missing rows, acknowledged-version rebasing of newer edits, independent retries and aggregate status are implemented. Older numeric versions and stale eight-week response snapshots are rejected; RPE-only pending edits are preserved; conflict resolution requires the reviewed local/cloud versions.
+- No database change or production history edits were made. Uncertain lost ACK handling remains conservative, and malformed PB2 payload handling is Phase 2B. Main deployment, TestFlight distribution and authenticated device acceptance must be verified separately. Do not infer live acceptance from CI.
+
 ## 6. Development and release checklist
 
 1. Read this document, both current main branches and relevant PRs; capture exact heads before work. Review `README.md`, `CHANGELOG.md` and `docs/SwitchTrainingPlan.md` (web) or `Docs/SwitchTrainingPlan.md` (iOS). Older docs contain historical implementation detail and may lag current code.
@@ -95,7 +102,7 @@ The web main deployment workflow triggers on pushes to main (and manual dispatch
 Phase 1 automated/read-only acceptance is complete within scope; physical device and authenticated isolated-backend acceptance remain pending. See [Phase 1 acceptance and Phase 2 synchronization/data integrity audit](PHASE_2_SYNC_AUDIT.md) for frozen evidence, findings S01–S10, severity, remediation and test gates.
 
 1. Complete remaining isolated-account/device acceptance with explicit authorization; do not modify personal production history for testing.
-2. Phase 2A: per-account sync fencing, version ACK/retry behavior, independent failures, authoritative pulls and accurate pending/conflict status.
+2. Phase 2A: monitor approved release and complete device acceptance of implemented account fencing, version ACK/retry, independent failures, authoritative pulls, stale-version/RPE protection and reviewed conflict resolution.
 3. Phase 2B: shared PB2 payload validation, migration inventory and RLS/revision compatibility verification using disposable infrastructure. No production SQL without separate approval.
 4. Phase 2C: explicit excused-day state and reopen, complete conflict review/backup, weekly and RPE UX parity. Preserve both plans' actual history and recommendation protections.
 5. Retain older PRs unchanged. Power Builder Custom remains paused. Begin application implementation only after owner approval; use paired isolated branches and a separate release decision.
