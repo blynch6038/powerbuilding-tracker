@@ -12,7 +12,7 @@ import React,{useEffect,useState} from 'react';
 import type {User} from '@supabase/supabase-js';
 import type{DayName,Exercise,WorkoutLog,WorkoutPatch,TabName,ExerciseSubstitution}from './types';
 import{createRoot}from'react-dom/client';
-import{supabase,db,idFor,synchronize}from './client';
+import{supabase,db,idFor,synchronize,syncStatus,accountGeneration,isCurrentAccount,resolveReviewedSet,resolveReviewedChoice}from './client';
 import{program,maxTest}from './program';
 import './style.css';
 import './selectors.css';
@@ -30,14 +30,14 @@ import './hud.css';
 const dayLabel=(day:DayName):string=>({Monday:'Day 1',Tuesday:'Day 2',Wednesday:'Day 3',Thursday:'Day 4',Friday:'Day 5',Saturday:'Day 6'})[day]||day;
 const historyExerciseName=(ex:Exercise,id:string)=>id===ex.id?canonicalExerciseName(ex.originalName||ex.name):canonicalExerciseName(id.split('--sub--').slice(1).join('--sub--').replace(/-/g,' '));
 function App(){
-const[resetMode,setResetMode]=useState(false),[resetSent,setResetSent]=useState(false),[resetBusy,setResetBusy]=useState(false),[user,setUser]=useState<User|null>(null),[loading,setLoading]=useState(true),[email,setEmail]=useState(''),[password,setPassword]=useState(''),[error,setError]=useState(''),[week,setWeek]=useState(1),[day,setDay]=useState<DayName>('Monday'),[tab,setTab]=useState<TabName>(location.hash==='#history'?'History':'Today'),[logs,setLogs]=useState<WorkoutLog[]>([]),[cloudLogs,setCloudLogs]=useState<WorkoutLog[]>([]),[substitutions,setSubstitutions]=useState<ExerciseSubstitution[]>([]),[status,setStatus]=useState('Ready'),[newPassword,setNewPassword]=useState(''),[passwordSetup,setPasswordSetup]=useState(false);
+const[resetMode,setResetMode]=useState(false),[resetSent,setResetSent]=useState(false),[resetBusy,setResetBusy]=useState(false),[user,setUser]=useState<User|null>(null),[loading,setLoading]=useState(true),[email,setEmail]=useState(''),[password,setPassword]=useState(''),[error,setError]=useState(''),[week,setWeek]=useState(1),[day,setDay]=useState<DayName>('Monday'),[tab,setTab]=useState<TabName>(location.hash==='#history'?'History':'Today'),[logs,setLogs]=useState<WorkoutLog[]>([]),[substitutions,setSubstitutions]=useState<ExerciseSubstitution[]>([]),[status,setStatus]=useState('Ready'),[newPassword,setNewPassword]=useState(''),[passwordSetup,setPasswordSetup]=useState(false);
 const [pb2,setPB2]=useState(false);
 const [overview,setOverview]=useState(false),[order,setOrder]=useState<string[]>([]);
 const [applyFuture,setApplyFuture]=useState(true);
 const [restoredUser,setRestoredUser]=useState<string|null>(null);
 useEffect(()=>{
  setRestoredUser(null);setPB2(false);
- setWeek(1);setDay('Monday');setLogs([]);setCloudLogs([]);setSubstitutions([]);
+ setWeek(1);setDay('Monday');setLogs([]);setSubstitutions([]);setStatus('Ready');
  if(!user)return;
  setPB2(isPB2(user.id));
  const saved=readWorkoutSelection(user.id);setWeek(saved.week);setDay(saved.day);
@@ -47,22 +47,29 @@ useEffect(()=>{
  if(!user||restoredUser!==user.id)return;
  rememberWorkoutSelection(user.id,week,day);
 },[user?.id,restoredUser,week,day]);
-useEffect(()=>{supabase.auth.getSession().then(({data})=>{setUser(data.session?.user||null);setLoading(false)});const{data:{subscription}}=supabase.auth.onAuthStateChange((event,session)=>{setUser(session?.user||null);if(event==='PASSWORD_RECOVERY'||(event==='SIGNED_IN'&&location.hash.includes('type=invite')))setPasswordSetup(true)});return()=>subscription.unsubscribe()},[]);
-async function reload(){if(!user)return;try{const [savedLogs,savedChoices]=await Promise.all([db.logs.where('user_id').equals(user.id).toArray(),db.substitutions.where('user_id').equals(user.id).toArray()]);setLogs(savedLogs);setSubstitutions(savedChoices)}catch(e){setStatus('Local storage problem: '+(e instanceof Error?e.message:'Unknown error'))}}
-async function sync(){if(!user||!navigator.onLine)return;setStatus('Syncing');try{if(localStorage.getItem(planKey(user.id))!==null&&!isPB2(user.id))void syncPB2(user.id).catch(()=>{});await synchronize(user.id,rows=>setCloudLogs(rows.map(row=>({...row,dirty:0} as WorkoutLog))));const pending=await db.logs.where('user_id').equals(user.id).filter(l=>l.dirty===1).count();setStatus(pending?pending+' set edits pending sync or conflict':'Synced')}catch(e){setStatus('Sync paused: '+(e instanceof Error?e.message:'Unknown error'))}finally{await reload()}}
+useEffect(()=>{let eventSeen=false;const{data:{subscription}}=supabase.auth.onAuthStateChange((event,session)=>{eventSeen=true;setUser(session?.user||null);setLoading(false);if(event==='PASSWORD_RECOVERY'||(event==='SIGNED_IN'&&location.hash.includes('type=invite')))setPasswordSetup(true)});supabase.auth.getSession().then(({data})=>{if(!eventSeen){setUser(data.session?.user||null);setLoading(false)}});return()=>subscription.unsubscribe()},[]);
+async function reload(){if(!user)return;const uid=user.id,epoch=accountGeneration();if(!isCurrentAccount(uid,epoch))return;try{const [savedLogs,savedChoices]=await Promise.all([db.logs.where('user_id').equals(uid).toArray(),db.substitutions.where('user_id').equals(uid).toArray()]);if(!isCurrentAccount(uid,epoch))return;setLogs(savedLogs);setSubstitutions(savedChoices)}catch(e){if(isCurrentAccount(uid,epoch))setStatus('Local storage problem: '+(e instanceof Error?e.message:'Unknown error'))}}
+async function sync(){
+ if(!user)return;const uid=user.id,epoch=accountGeneration(),active=()=>isCurrentAccount(uid,epoch);
+ if(!active())return;
+ if(!navigator.onLine){setStatus('Offline · edits saved on device');return;}
+ setStatus('Syncing');
+ try{
+  const tasks=[synchronize(uid)];
+  if(localStorage.getItem(planKey(uid))!==null)tasks.push(syncPB2(uid));
+  const results=await Promise.allSettled(tasks);
+  if(!active())return;
+  const summary=await syncStatus(uid);if(!active())return;
+  const errors=results.filter(r=>r.status==='rejected').length;
+  const pending=summary.pending,conflicts=summary.conflicts;
+  const messages=[errors?'Sync needs retry':null,pending?pending+' edits pending across both plans':null,conflicts?conflicts+' conflicts need review':null].filter(Boolean);
+  setStatus(messages.length?messages.join(' · '):'Synced');
+ }catch(e){if(active())setStatus('Sync paused: '+(e instanceof Error?e.message:'Unknown error'))}
+ finally{if(active())await reload()}
+}
 useEffect(()=>{reload();if(user)sync()},[user?.id]);
 useEffect(()=>{const timer=setInterval(()=>sync(),45000),online=()=>sync();window.addEventListener('online',online);return()=>{clearInterval(timer);window.removeEventListener('online',online)}},[user?.id]);
-const displayedLogs=React.useMemo(()=>{
- const merged=new Map<string,WorkoutLog>();
- for(const row of cloudLogs.filter(x=>x.user_id===user?.id))merged.set(row.id,row);
- for(const row of logs.filter(x=>x.user_id===user?.id)){
-  const remote=merged.get(row.id);
-  if(!remote||row.dirty||row.updated_at>=remote.updated_at)merged.set(row.id,row);
-  // Preserve server-imported completed sets instead of displaying an incomplete local draft.
-  if(remote?.done&&!row.done&&row.updated_at<remote.updated_at)merged.set(row.id,remote);
- }
- return [...merged.values()];
-},[logs,cloudLogs,user?.id]);
+const displayedLogs=React.useMemo(()=>logs.filter(x=>x.user_id===user?.id),[logs,user?.id]);
 const workout=program[week-1].workouts.find(w=>w.day===day)||program[week-1].workouts[0];
 const orderKey='exercise-order:'+user?.id+':'+week+':'+workout.day;
 useEffect(()=>{try{const value=JSON.parse(localStorage.getItem(orderKey)||'[]');setOrder(Array.isArray(value)?value.filter(x=>typeof x==='string'):[])}catch{setOrder([])}},[orderKey]);
@@ -86,28 +93,32 @@ async function changeExercise(ex:Exercise,replacement:string){
  }catch(e){setStatus('Exercise choice could not be saved: '+(e instanceof Error?e.message:'Storage unavailable'))}
 }
 async function save(ex:Exercise,n:number,patch:WorkoutPatch,originalDay:DayName=workout.day,originalWeek:number=week){
-const id=idFor(user!.id,originalWeek,originalDay,ex.id,n);const old=await db.logs.get(id)||displayedLogs.find(l=>l.id===id);
+const uid=user!.id,epoch=accountGeneration(),id=idFor(uid,originalWeek,originalDay,ex.id,n);let newlyCompleted=false;
+if(!isCurrentAccount(uid,epoch))throw new Error('Account changed. Reopen workout.');
+await db.transaction('rw',db.logs,async()=>{
+const old=await db.logs.get(id);
+if(!isCurrentAccount(uid,epoch))throw new Error('Account changed. Reopen workout.');
+if(!old&&displayedLogs.some(l=>l.id===id))throw new Error('This set changed in shared history. Refresh before editing.');
 if(old?.deleted_at)throw new Error('This set was deleted in shared history');
 if(patch.skipped!==undefined&&old?.done)throw new Error('Completed sets cannot be excused or reopened');
 if(patch.skipped!==undefined&&old?.conflictRemote)throw new Error('Resolve the set conflict before changing excused status');
-const record:WorkoutLog={id,user_id:user!.id,week:originalWeek,day:originalDay,exercise_id:ex.id,set_number:n,weight:null,reps:null,rpe:null,done:false,deleted_at:null,...old,...patch,updated_at:new Date().toISOString(),dirty:1 as const};
+const record:WorkoutLog={id,user_id:uid,week:originalWeek,day:originalDay,exercise_id:ex.id,set_number:n,weight:null,reps:null,rpe:null,done:false,deleted_at:null,...old,...patch,updated_at:new Date().toISOString(),dirty:1 as const};
 if(record.done){record.skipped=false;record.completed_at=old?.done?old.completed_at??null:new Date().toISOString()}else{record.completed_at=null;if(patch.skipped===true)record.skipped=true}
 if((record.weight!==null&&(!Number.isFinite(record.weight)||record.weight<0||record.weight>3000))||(record.reps!==null&&(!Number.isInteger(record.reps)||record.reps<0||record.reps>1000))||(record.rpe!==null&&(!Number.isFinite(record.rpe)||record.rpe<1||record.rpe>10)))throw new Error('Invalid set values');
 if(record.done&&(record.weight===null||record.reps===null||record.reps<=0))throw new Error('Enter weight and actual reps before completing this set');
-await db.logs.put(record);await reload();setStatus('Saved on device • pending sync');
-if(record.done&&!old?.done){window.dispatchEvent(new Event('powerbuilder:set-completed'));navigator.vibrate?.(30)}
+await db.logs.put(record);newlyCompleted=record.done&&!old?.done;
+});if(!isCurrentAccount(uid,epoch))return;await reload();if(!isCurrentAccount(uid,epoch))return;setStatus('Saved on device • pending sync');
+if(newlyCompleted){window.dispatchEvent(new Event('powerbuilder:set-completed'));navigator.vibrate?.(30)}
 }
 async function resolveSubstitutionConflict(local:ExerciseSubstitution,useCloud:boolean){
-const remote=local.conflictRemoteChoice;if(!remote)return;
-if(useCloud){await db.substitutions.put({...remote,dirty:0,conflictRemoteChoice:undefined})}
-else{await db.substitutions.put({...local,version:remote.version,conflictRemoteChoice:undefined,updated_at:new Date().toISOString(),dirty:1})}
-await reload();setStatus(useCloud?'Exercise choice conflict resolved using cloud':'Device exercise choice queued against the reviewed cloud version');if(!useCloud)await sync();
+ if(!user)return;const uid=user.id,epoch=accountGeneration();
+ try{await resolveReviewedChoice(uid,local,useCloud);await reload();if(!isCurrentAccount(uid,epoch))return;setStatus(useCloud?'Exercise choice conflict resolved using cloud':'Device choice queued against reviewed cloud version');if(!useCloud)await sync()}
+ catch(e){await reload();if(isCurrentAccount(uid,epoch))setStatus(e instanceof Error?e.message:'Conflict changed. Review again.')}
 }
 async function resolveSetConflict(local:WorkoutLog,useCloud:boolean){
-const remote=local.conflictRemote;if(!remote)return;
-if(useCloud){await db.logs.put({...remote,dirty:0,conflictRemote:undefined})}
-else{await db.logs.put({...local,version:remote.version,conflictRemote:undefined,restore_deleted:!!remote.deleted_at,updated_at:new Date().toISOString(),dirty:1})}
-await reload();setStatus(useCloud?'Conflict resolved using the cloud version':'Local version queued against the reviewed cloud version');if(!useCloud)await sync();
+ if(!user)return;const uid=user.id,epoch=accountGeneration();
+ try{await resolveReviewedSet(uid,local,useCloud);await reload();if(!isCurrentAccount(uid,epoch))return;setStatus(useCloud?'Conflict resolved using the cloud version':'Local version queued against the reviewed cloud version');if(!useCloud)await sync()}
+ catch(e){await reload();if(isCurrentAccount(uid,epoch))setStatus(e instanceof Error?e.message:'Conflict changed. Review again.')}
 }
 async function signIn(e:React.FormEvent<HTMLFormElement>){e.preventDefault();setError('');const {error}=await supabase.auth.signInWithPassword({email,password});if(error)setError(error.message)}
 async function requestPasswordLink(e:React.FormEvent<HTMLFormElement>){e.preventDefault();setError('');setResetBusy(true);try{const {error:resetError}=await supabase.auth.resetPasswordForEmail(email.trim(),{redirectTo:new URL('/',window.location.origin).toString()});if(resetError)throw resetError;setResetSent(true)}catch(e){setError(e instanceof Error?e.message:'Could not send password email')}finally{setResetBusy(false)}}
@@ -117,7 +128,7 @@ if(!user)return <main className="login"><div className="logo">P</div><h1>Powerbu
 if(passwordSetup)return <main className="login"><div className="logo">P</div><h1>Create your password</h1><form className="panel" onSubmit={async e=>{e.preventDefault();const {error}=await supabase.auth.updateUser({password:newPassword});if(error)setError(error.message);else{setPasswordSetup(false);history.replaceState({},'',location.pathname)}}}><input type="password" required minLength={12} value={newPassword} onChange={e=>setNewPassword(e.target.value)} placeholder="12+ character password"/>{error&&<p className="error">{error}</p>}<button className="primary">Save password</button></form></main>;
 function switchPlan(active:boolean){try{localStorage.setItem(planKey(user!.id),active?'1':'0');setPB2(active);setTab('Today');history.replaceState({},'',location.pathname+location.search)}catch{setStatus('Could not save training plan selection')}}
 if(restoredUser!==user.id)return <main className="login">Loading training plan…</main>;
-if(pb2)return <PB2App key={user.id} user={user.id} email={user.email} logs={displayedLogs} exportBackup={exportBackup} onReturn={()=>switchPlan(false)}/>;
+if(pb2)return <PB2App key={user.id} user={user.id} email={user.email} logs={displayedLogs} legacyStatus={status} exportBackup={exportBackup} onReturn={()=>switchPlan(false)}/>;
 const switchButton=<section className="exercise"><h3>Training plan · Original 10 weeks</h3><button className="action" onClick={()=>{if(confirm('Switch to Power Builder 2.0? Your original progress stays saved.'))switchPlan(true)}}>Switch Training Plan · 8 weeks</button></section>;
 const done=displayedLogs.filter(completed).length;
 return <><header className="top"><div className="brand"><b className="mark">P</b><div><strong>POWER BUILDER</strong><small>PERFORMANCE HUD</small></div></div><button onClick={sync}>↻</button></header><main className="screen"><AppUpdate/><p className="eyebrow">YOUR TRAINING SPACE</p><h1>{tab==='Today'?'IN SESSION':tab==='Program'?'YOUR PROGRAM':tab==='Progress'?'GETTING STRONGER':tab==='History'?'EDIT WORKOUT HISTORY':tab==='Weekly'?'WEEKLY TRAINING COMPLETION':tab==='More'?'MORE':'Your account.'}</h1><p className="status">● {navigator.onLine?status:'Offline • saved on device'}</p>
