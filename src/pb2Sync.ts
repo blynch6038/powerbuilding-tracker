@@ -1,6 +1,6 @@
 import {db,syncLease,accountGeneration,isCurrentAccount} from './client';
 import rawPlan from './EightWeekPlan.json';
-import {acknowledge,makeRecord,receiveIfCurrent,resolveReviewed,validateRow,isClosed,setDayExcused,type Plan,type PlanDay,type Record2,type PlanRow,type CachedWorkout} from './pb2Model';
+import {acknowledge,makeRecord,receiveIfCurrent,resolveReviewed,validateRow,isClosed,setDayExcused,DAY_RECOVERY_WRITES_ENABLED,RECOVERY_ROLLOUT_MESSAGE,mayUploadRecovery,type Plan,type PlanDay,type Record2,type PlanRow,type CachedWorkout} from './pb2Model';
 export const plan:Plan=rawPlan;
 export const days=plan.weeks.flatMap(w=>w.workouts);
 const running=new Map<string,Promise<void>>();
@@ -16,7 +16,8 @@ export async function editWorkout(user:string,day:PlanDay,edit:(r:Record2)=>void
  });
 }
 // One transaction for a same-week batch. A closed/conflicting day rolls back the entire selection.
-export async function setRecoveryDays(user:string,dayIDs:string[],excused:boolean){
+export async function setRecoveryDays(user:string,dayIDs:string[],excused:boolean,enabled=DAY_RECOVERY_WRITES_ENABLED){
+ if(excused&&!enabled)throw new Error(RECOVERY_ROLLOUT_MESSAGE);
  const ids=[...new Set(dayIDs)],week=plan.weeks.find(w=>ids.every(id=>w.workouts.some(d=>d.id===id)));
  const epoch=accountGeneration();
  if(!ids.length||!week||!isCurrentAccount(user,epoch))throw new Error('Choose workouts in one week for the current account.');
@@ -48,14 +49,15 @@ async function pull(user:string,lease:Lease){
   for(const row of rows){const local=await db.pb2.get(key(user,row.day_id));lease.current();const merged=receiveIfCurrent(local,row,observed.get(row.day_id));if(merged)await db.pb2.put(merged);}lease.current();
  });
 }
-async function run(user:string){
+async function run(user:string,enabled:boolean){
  if(!navigator.onLine)return;
  const lease=await syncLease(user);
  await pull(user,lease);
  const pending=await db.pb2.where('user_id').equals(user).toArray();
- let failed=0;
+ let failed=0,blocked=0;
  for(const initial of pending){
   const local=await db.pb2.get(key(user,initial.day_id));if(!local?.dirty||local.conflict)continue;
+  if(!mayUploadRecovery(local.payload,enabled)){blocked++;continue;}
   try{
    await lease.check();
    const row:PlanRow={user_id:user,day_id:local.day_id,revision:local.dirty,payload:local.payload};
@@ -77,10 +79,10 @@ async function run(user:string){
    });
   }catch{await lease.check();failed++;}
  }
- if(failed)throw new Error(failed+' workout sync attempts need retry. Local edits retained.');
+ if(failed||blocked)throw new Error([failed?failed+' workout sync attempts need retry. Local edits retained.':'',blocked?RECOVERY_ROLLOUT_MESSAGE+' Pending recovery changes retained.':''].filter(Boolean).join(' '));
 }
-export function syncPB2(user:string){
+export function syncPB2(user:string,enabled=DAY_RECOVERY_WRITES_ENABLED){
  const id=user+':'+accountGeneration();
  const existing=running.get(id);if(existing)return existing;
- const work=run(user).finally(()=>running.delete(id));running.set(id,work);return work;
+ const work=run(user,enabled).finally(()=>running.delete(id));running.set(id,work);return work;
 }
