@@ -2,7 +2,7 @@
 
 **Reviewed:** 2027-01-01 (America/New_York)  
 **Scope:** original Power Builder iOS and web only. Power Builder Custom paused.  
-**Disposition:** Phase 1 released; automated/read-only acceptance PASS within tested scope; authenticated device acceptance OPEN. Phase 2 design/remediation NOT approved or implemented.
+**Disposition:** Phase 1 released; automated/read-only acceptance PASS within tested scope; authenticated device acceptance OPEN. Phase 2A since approved, implemented, hardened and merged; see dated addendum. Phase 2B/2C remain unapproved.
 
 ## 1. Frozen evidence and acceptance
 
@@ -65,4 +65,8 @@ Use separately authorized, isolated test backend/accounts and TestFlight/simulat
 - Switch plans with pending/conflicting work, check separate account cache and visibility. Validate backup completeness and recoverability in isolated storage.
 - Confirm Build 41 availability/install with actual TestFlight and app version; confirm current web client version/cache refresh, target UX. Acceptance sign-off requires these remaining checks, not just CI.
 
-**Decision:** do not start Phase 2 application changes, production migration or release absent owner approval. No production data accessed or changed during this audit.
+**Original audit decision:** do not start Phase 2 application changes, production migration or release absent owner approval. No production data accessed or changed during this audit.
+
+## 5. Phase 2A implementation and release addendum (2027-01-01)
+
+Owner approved Phase 2A merge of [iOS #26](https://github.com/blynch6038/PowerBuilder-iOS/pull/26) and [web #31](https://github.com/blynch6038/powerbuilding-tracker/pull/31). Application merge commits: iOS `b7da4f23d3f71839dd5998e2c5f368a0f8b66490`, web `f68a287b1ffdc3c5b9f3aabe85d25ae1b3e20248`. Branch CI passed all six workflows after hardening. Source-level and synthetic regression coverage verifies account fencing, keyset paging, independent retry, version acknowledgements, aggregate pending status, stale-version guards, RPE-only edits, and reviewed-version conflict resolution. S01/S02/S05/S06/S08 addressed within tested scope; uncertain lost ACK and authenticated/device verification remain open; S03/S04/S07/S09/S10 remain for later phases. No production SQL or personal data edits. Deployment/TestFlight verification remains a separate release gate. The original audit findings above remain historical evidence, not a claim that the old behavior persists unchanged.
