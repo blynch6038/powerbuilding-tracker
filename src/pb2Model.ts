@@ -18,7 +18,11 @@ export function makeRecord(user:string,day:PlanDay):Record2 {
 export const movement=(day:PlanDay,r:Record2,i:number)=>choices(day.exercises[i]).find(m=>m.name===r.results[i].exercise)??day.exercises[i];
 export const allSets=(r?:Record2)=>r?.results.flatMap(x=>x.sets)??[];
 // Whole-day recovery is a separate lifecycle state, not fabricated completed or skipped sets.
+// Compatibility-first rollout: ship readers/locks before enabling new recovery writes.
+export const DAY_RECOVERY_WRITES_ENABLED:boolean=false;
+export const RECOVERY_ROLLOUT_MESSAGE='Whole-workout excuses will be enabled after all Power Builder clients are updated.';
 export const isExcused=(r?:Record2)=>r?.status==='excused';
+export const mayUploadRecovery=(r:Record2,enabled=DAY_RECOVERY_WRITES_ENABLED)=>!isExcused(r)||enabled;
 export const isClosed=(r?:Record2)=>!!r?.completed_at||isExcused(r);
 export function canExcuseDay(r?:Record2){return !isClosed(r)&&(!r||allSets(r).some(s=>!s.completed));}
 export function setDayExcused(r:Record2,excused:boolean){
