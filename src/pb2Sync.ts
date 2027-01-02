@@ -1,6 +1,6 @@
 import {db,syncLease,accountGeneration,isCurrentAccount} from './client';
 import rawPlan from './EightWeekPlan.json';
-import {acknowledge,makeRecord,receiveIfCurrent,resolveReviewed,validateRow,type Plan,type PlanDay,type Record2,type PlanRow,type CachedWorkout} from './pb2Model';
+import {acknowledge,makeRecord,receiveIfCurrent,resolveReviewed,validateRow,isClosed,setDayExcused,type Plan,type PlanDay,type Record2,type PlanRow,type CachedWorkout} from './pb2Model';
 export const plan:Plan=rawPlan;
 export const days=plan.weeks.flatMap(w=>w.workouts);
 const running=new Map<string,Promise<void>>();
@@ -9,10 +9,27 @@ type Lease=Awaited<ReturnType<typeof syncLease>>;
 export async function editWorkout(user:string,day:PlanDay,edit:(r:Record2)=>void){
  await db.transaction('rw',db.pb2,async()=>{
   const old=await db.pb2.get(key(user,day.id));
-  if(old?.conflict||old?.payload.completed_at)throw new Error('Workout is locked.');
+  if(old?.conflict||isClosed(old?.payload))throw new Error('Workout is locked.');
   const payload=old?structuredClone(old.payload):makeRecord(user,day);
   edit(payload);
   await db.pb2.put({...old,user_id:user,day_id:day.id,payload,dirty:crypto.randomUUID()});
+ });
+}
+// One transaction for a same-week batch. A closed/conflicting day rolls back the entire selection.
+export async function setRecoveryDays(user:string,dayIDs:string[],excused:boolean){
+ const ids=[...new Set(dayIDs)],week=plan.weeks.find(w=>ids.every(id=>w.workouts.some(d=>d.id===id)));
+ const epoch=accountGeneration();
+ if(!ids.length||!week||!isCurrentAccount(user,epoch))throw new Error('Choose workouts in one week for the current account.');
+ await db.transaction('rw',db.pb2,async()=>{
+  for(const id of ids){
+   const day=week.workouts.find(d=>d.id===id)!;
+   const old=await db.pb2.get(key(user,id));
+   if(!isCurrentAccount(user,epoch)||old?.conflict||old&&old.payload.user_id!==user||!excused&&!old)throw new Error('Workout changed. Review conflicts or account before retrying.');
+   const payload=old?structuredClone(old.payload):makeRecord(user,day);
+   setDayExcused(payload,excused);
+   await db.pb2.put({...old,user_id:user,day_id:id,payload,dirty:crypto.randomUUID()});
+  }
+  if(!isCurrentAccount(user,epoch))throw new Error('Account changed. Recovery action cancelled.');
  });
 }
 export async function resolveWorkout(user:string,review:CachedWorkout,useCloud:boolean){
