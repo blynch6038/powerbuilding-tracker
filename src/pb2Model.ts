@@ -17,6 +17,20 @@ export function makeRecord(user:string,day:PlanDay):Record2 {
 }
 export const movement=(day:PlanDay,r:Record2,i:number)=>choices(day.exercises[i]).find(m=>m.name===r.results[i].exercise)??day.exercises[i];
 export const allSets=(r?:Record2)=>r?.results.flatMap(x=>x.sets)??[];
+// Whole-day recovery is a separate lifecycle state, not fabricated completed or skipped sets.
+export const isExcused=(r?:Record2)=>r?.status==='excused';
+export const isClosed=(r?:Record2)=>!!r?.completed_at||isExcused(r);
+export function canExcuseDay(r?:Record2){return !isClosed(r)&&(!r||allSets(r).some(s=>!s.completed));}
+export function setDayExcused(r:Record2,excused:boolean){
+ if(excused?!canExcuseDay(r):!isExcused(r)||!!r.completed_at)throw new Error('Workout is not eligible for this recovery action.');
+ r.status=excused?'excused':'paused';
+}
+export function dayCompletion(day:PlanDay,r?:Record2){
+ const total=day.exercises.reduce((n,m)=>n+m.sets,0);
+ const sets=allSets(r),done=sets.filter(s=>s.completed&&!s.skipped);
+ const excused=isExcused(r)?Math.max(0,total-done.length):sets.filter(s=>s.skipped&&!s.completed).length;
+ return {total,done,excused,remaining:Math.max(0,total-done.length-excused)};
+}
 export function validEntry(s:Entry){return [s.load,s.distance].every(x=>x===''||(Number.isFinite(Number(x))&&Number(x)>=0))&&[s.reps,s.durationSeconds].every(x=>x===''||(/^\d+$/.test(x)&&Number.isSafeInteger(Number(x))))&&(s.rpe===''||(Number(s.rpe)>=1&&Number(s.rpe)<=10));}
 export function canComplete(s:Entry,m:Movement){return validEntry(s)&&Number(s[countField(m)])>0&&(!m.loadUnit||s.load.trim()!=='')&&!s.skipped;}
 export function orderOf(r:Record2){const normal=r.results.map((_,i)=>i),custom=r.exerciseOrder;return custom?.length===normal.length&&[...custom].sort((a,b)=>a-b).every((n,i)=>n===i)?custom:normal;}
@@ -90,7 +104,7 @@ export function suggest(m:Movement,week:number,day:string,plan:Plan,records:Reco
   }
   if(w.week!==week-1)return hold('Returning after a training break or deload. Repeat the previous load and reassess.');
   const expected=d.exercises[index].sets;
-  if(!r.completed_at||result.sets.length!==expected||completed.length!==expected)return hold('Previous session was incomplete or excused. Repeat the previous load and reassess.');
+  if(isExcused(r)||!r.completed_at||result.sets.length!==expected||completed.length!==expected)return hold('Previous session was incomplete or excused. Repeat the previous load and reassess.');
   if(m.distance!=null)return hold('Previous carry met the prescribed distance. Adjust for effort.');
   if(!min||!top)return hold('Repeat the previous load and check effort.');
   if(!completed.every(s=>validReps(s)&&validRPE(s)&&Number.isFinite(Number(s.load))&&Number(s.load)>0))return hold('Repeat the previous load and check effort.');
